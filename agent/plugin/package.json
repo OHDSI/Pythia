@@ -31,7 +31,8 @@
         "name": "pythia",
         "dir": "agent",
         "env": {
-          "BAO_AGENT_WEBAPI_URL": "${BAO_AGENT_WEBAPI_URL:-http://localhost:8080/WebAPI}"
+          "BAO_AGENT_WEBAPI_URL": "${BAO_AGENT_WEBAPI_URL:-http://localhost:8080/WebAPI}",
+          "PYTHIA_BLOCK_PATIENT_DATA": "${PYTHIA_BLOCK_PATIENT_DATA:-false}"
         }
       }
     ]

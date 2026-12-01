@@ -167,6 +167,7 @@ the host: WebAPI runs in its own container and is the only way in, at
 | `AWS_REGION` | `docker-compose.yml` (`us-east-1`) | Bedrock region for the `bedrock/...` model prefix. |
 | `AWS_BEARER_TOKEN_BEDROCK` | `./.env` (via `env_file`, see `.env.example`) | Bedrock bearer-token auth (bypasses SigV4); required for any `bedrock/...` model to actually make a call. |
 | `BAO_AGENT_WEBAPI_URL` | injected per-agent via `plugin/package.json`'s `trex.agents[0].env` (`${BAO_AGENT_WEBAPI_URL:-http://localhost:8080/WebAPI}`), not a container-wide env | Base URL Pythia's tools (e.g. `search_concepts`, `validate_circe`) use to call OHDSI WebAPI. Forwarded into the agent worker by trex's per-agent manifest-env mechanism, not read as a raw process env by the plugin. |
+| `PYTHIA_BLOCK_PATIENT_DATA` | `docker-compose.yml` (default `false`), forwarded per-agent via `plugin/package.json`'s `trex.agents[0].env` | Set to `true` (or `1`/`yes`/`on`) to keep patient-level data away from the model provider: `get_person_profile` and `get_cohort_samples` then refuse without calling WebAPI, and the agent tells the user to use the ATLAS Profiles/Samples views. Aggregate tools are unaffected. Read per tool call. |
 
 ## Calling it
 

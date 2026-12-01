@@ -26,10 +26,37 @@
             [pythia.tools.search-ohdsi-book :as search-ohdsi-book]
             [pythia.tools.select-plan-template :as select-plan-template]
             [pythia.tools.review-plan :as review-plan]
-            [pythia.tools.client :as client]))
+            [pythia.tools.client :as client]
+            [pythia.config :as config]))
+
+(def patient-level
+  "Tools whose results contain individual patients' records. They are blocked
+   when PYTHIA_BLOCK_PATIENT_DATA is set (see `pythia.config/patient-data-blocked?`)."
+  #{"get_person_profile" "get_cohort_samples"})
+
+(def blocked-result
+  {:error "patient-data-blocked"
+   :interpretation (str "This Pythia deployment does not send patient-level data to the "
+                        "language model (PYTHIA_BLOCK_PATIENT_DATA is set), so individual "
+                        "profiles and cohort samples cannot be read. Tell the user that, "
+                        "point them to the Profiles or Samples view in ATLAS to look "
+                        "themselves, and offer aggregate alternatives (generation counts, "
+                        "attrition, characterizations). Do not retry this tool.")})
+
+(defn guard-patient-data
+  "Wrap a patient-level tool's :run so it refuses, without calling WebAPI,
+   while patient data is blocked. The env var is read per call."
+  [{:keys [name run] :as tool}]
+  (if (and run (patient-level name))
+    (assoc tool :run (fn [args ctx]
+                       (if (config/patient-data-blocked?)
+                         (js/Promise.resolve blocked-result)
+                         (run args ctx))))
+    tool))
 
 (def server
   "Server-side tools — each has an `:run` that the handler executes."
+  (mapv guard-patient-data
   [search-concepts/tool
    search-concept-sets/tool
    search-existing-cohorts/tool
@@ -55,7 +82,7 @@
    validate-circe/tool
    search-ohdsi-book/tool
    select-plan-template/tool
-   review-plan/tool])
+   review-plan/tool]))
 
 (def all
   "Every tool exposed to Bedrock: server tools (with :run) + client-side

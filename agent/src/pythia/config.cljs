@@ -22,3 +22,13 @@
 
 (defn webapi-url []
   (env-or "BAO_AGENT_WEBAPI_URL" "http://localhost:8080/WebAPI"))
+
+(defn patient-data-blocked?
+  "True when PYTHIA_BLOCK_PATIENT_DATA is set to 1/true/yes/on: tools that
+   read individual patients' records (get_person_profile, get_cohort_samples)
+   then refuse before calling WebAPI, so no person-level data is ever sent to
+   the model provider. Aggregate tools (counts, characterizations, attrition)
+   are unaffected."
+  []
+  (contains? #{"1" "true" "yes" "on"}
+             (some-> (env "PYTHIA_BLOCK_PATIENT_DATA") .trim .toLowerCase)))

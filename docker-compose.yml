@@ -225,6 +225,9 @@ services:
       BETTER_AUTH_URL: http://localhost:8001/trex
       # The agent's tools call WebAPI; it is no longer on localhost.
       BAO_AGENT_WEBAPI_URL: http://atlas3-webapi:8080/WebAPI
+      # true = never send individual patients' records (profiles, cohort
+      # samples) to the model provider; aggregate results still flow.
+      PYTHIA_BLOCK_PATIENT_DATA: ${PYTHIA_BLOCK_PATIENT_DATA:-false}
       # --- Pythia / trex agents runtime ---
       # Provider credentials (ANTHROPIC_API_KEY, AZURE_*, ANTHROPIC_FOUNDRY_*,
       # GOOGLE_VERTEX_*, AWS_*) reach trex from ./.env via env_file above; see the
