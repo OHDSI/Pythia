@@ -110,7 +110,8 @@ The test cohorts and reference cohorts are deleted afterwards unless you set
 attempts, duration and agent metrics, and for the reference phenotypes every
 score above. In CI the Markdown is added to the job summary and both files
 are in the `cohort-e2e-artifacts` upload. [`SCORECARD.md`](SCORECARD.md)
-holds the last calibration run, from which the thresholds were set.
+holds the baseline run and the agent defects it found. The thresholds
+describe a correct cohort; they are not loosened to fit a run.
 
 Environment variables: `PYTHIA_E2E_ATLAS_URL` (default `https://localhost`),
 `PYTHIA_E2E_WEBAPI_URL` (default `http://localhost:8080/WebAPI`),

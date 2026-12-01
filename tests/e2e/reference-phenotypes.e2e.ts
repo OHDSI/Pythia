@@ -93,8 +93,10 @@ for (const ref of BLIND) {
 
     expect(cohort, 'no cohort was saved').toBeTruthy()
     expectHealthyConversation(trace, cohort!.expr)
-    await expectGrounded(api, sourceKey, cohort!.expr)
+    // Score before the (hard) grounding check, so a cohort built on invented
+    // concept ids still gets its row on the scorecard before the test fails.
     await compareToReference(api, sourceKey, cohort!, { id: ref.id, name: ref.name, expr: fixture(ref.id) }, ref)
+    await expectGrounded(api, sourceKey, cohort!.expr)
   })
 }
 
@@ -118,8 +120,10 @@ test('reuse: a validated library phenotype is found and carried into ATLAS faith
   const reference = (await res.json()) as CohortExpression
   test.info().annotations.push({ type: 'reuse', description: `adopted library phenotype #${chosen}` })
 
-  // Importing is a copy, so the bar is equality on the data: same index
-  // concepts, nothing the reference excludes, (almost) the same people.
+  // Importing is a copy, so the bar is equality: same index concepts, nothing
+  // the reference excludes, (almost) the same people and episodes, and the
+  // same logic. Person overlap alone passed an import that kept one episode
+  // per person where #1285 keeps every event (2,543 episodes vs 8,184).
   await compareToReference(api, sourceKey, cohort!, { id: chosen, name: `library #${chosen}`, expr: reference },
-    { minRecall: 1, minPrecision: 1, minPersonJaccard: 0.95 })
+    { minRecall: 1, minPrecision: 1, minPersonJaccard: 0.95, minStartJaccard: 0.95, minEpisodeJaccard: 0.95, matchLogic: true })
 })
