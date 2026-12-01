@@ -136,8 +136,9 @@ changing any of these: `docker compose up -d trex`.
 ATLAS, WebAPI and trex run at versions pinned in `docker-compose.yml`, so the
 stack behaves the same on every machine. `ATLAS_IMAGE` and `TREX_IMAGE` point it
 at a different build if you need one. WebAPI is the upstream image at
-`WEBAPI_DIGEST` with the trexsql plugin `TREXSQL_JAR` put in; both are described
-in `docker/webapi/Dockerfile`.
+`WEBAPI_DIGEST` with the trexsql plugin built from the trex commit `TREX_REF`;
+`docker/webapi/Dockerfile` describes both. Because of that build, the first
+`docker compose up` takes a few minutes longer than later ones.
 
 ## Stopping and starting again
 

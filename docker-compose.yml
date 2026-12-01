@@ -36,7 +36,7 @@ volumes:
 services:
   # One-shot: generates ./secrets/{root,derived}.env (trex crypto/JWT keys).
   trex-init:
-    image: ${TREX_IMAGE:-trexsql:webapi-vouch}
+    image: ${TREX_IMAGE:-ghcr.io/ohdsi/trexsql@sha256:ee21ba8c8dc4bd4ce9250f377eaabbcc73f77bc756a49afa7c1577f9b870b7b0}
     entrypoint: /usr/local/bin/trex-init
     environment:
       TREX_SECRETS_DIR: /shared
@@ -91,7 +91,7 @@ services:
       retries: 10
 
   # OHDSI WebAPI: the upstream JVM image with the trexsql plugin jar swapped in
-  # (docker/webapi/Dockerfile). The plugin gives WebAPI the query cache behind
+  # (docker/webapi/Dockerfile, which builds the jar). The plugin gives WebAPI the query cache behind
   # the live cohort preview, and the proxy to trex under /WebAPI/trex/*.
   atlas3-webapi:
     image: atlas3-webapi:local
@@ -100,7 +100,10 @@ services:
       dockerfile: Dockerfile
       args:
         WEBAPI_DIGEST: ${WEBAPI_DIGEST:-sha256:086c6681aad6ebd63fb08387a2cc471bcfb54eef144e1d026bf3da8240423ebe}
-        TREXSQL_JAR: ${TREXSQL_JAR:-trexsql.jar}
+        # The plugin jar is built from this trex commit, with the native engine
+        # taken from the trex image, so the two move together.
+        TREX_REF: ${TREX_REF:-69c697234fb0f7fe089edd9eeb3ddba4c15bba29}
+        TREX_IMAGE: ${TREX_IMAGE:-ghcr.io/ohdsi/trexsql@sha256:ee21ba8c8dc4bd4ce9250f377eaabbcc73f77bc756a49afa7c1577f9b870b7b0}
     # The plugin jar carries x86-64 native libraries only.
     platform: linux/amd64
     ports:
@@ -179,7 +182,7 @@ services:
   # WebAPI on this network, and it still demands its service key, which only
   # WebAPI holds.
   trex:
-    image: ${TREX_IMAGE:-trexsql:webapi-vouch}
+    image: ${TREX_IMAGE:-ghcr.io/ohdsi/trexsql@sha256:ee21ba8c8dc4bd4ce9250f377eaabbcc73f77bc756a49afa7c1577f9b870b7b0}
     depends_on:
       trex-init:
         condition: service_completed_successfully
