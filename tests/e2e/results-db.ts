@@ -40,6 +40,21 @@ export function cohortSubjects(sourceKey: string, cohortId: number): Set<number>
   return new Set(out ? out.split('\n').map(Number) : [])
 }
 
+// One row per cohort episode, as "subject|start|end". Inclusion rules, washout
+// windows, event limits and exit strategies change which episodes a cohort has
+// (and when they end) even when the same people qualify, so person overlap
+// alone cannot score them.
+export function cohortEpisodes(sourceKey: string, cohortId: number): Set<string> {
+  const s = schema(sourceKey)
+  if (!s) throw new Error('results schema not reachable')
+  const out = psql(`select subject_id || '|' || cohort_start_date || '|' || cohort_end_date from ${s}.cohort where cohort_definition_id = ${Number(cohortId)}`)
+  return new Set(out ? out.split('\n') : [])
+}
+
+// The same episodes keyed by start only: did the cohort enter people on the
+// same days, whatever its exit strategy?
+export const episodeStarts = (episodes: Set<string>) => new Set([...episodes].map(e => e.split('|').slice(0, 2).join('|')))
+
 export function jaccard<T>(a: Set<T>, b: Set<T>): number {
   if (a.size === 0 && b.size === 0) return 1
   let inter = 0

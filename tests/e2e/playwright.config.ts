@@ -19,6 +19,7 @@ export default defineConfig({
     ['list'],
     ['junit', { outputFile: './test-results/junit.xml' }],
     ['html', { outputFolder: './playwright-report', open: 'never' }],
+    ['./scorecard-reporter.ts'],
   ],
   use: {
     baseURL: process.env.PYTHIA_E2E_ATLAS_URL || 'https://localhost',
