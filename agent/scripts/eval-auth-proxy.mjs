@@ -1,29 +1,20 @@
 #!/usr/bin/env node
-// Local sidecar proxy used only as a fallback for `run-evals.sh`.
+// Local sidecar proxy for `run-evals.sh`.
 //
-// The canonical eval URL (https://localhost/WebAPI/trex/pythia) goes through
-// trex's bao agent proxy, which — in the currently pinned trexsql image —
-// 500s on bodyless GETs (/eve/v1/health, /eve/v1/info), blocking
-// `eve eval --url` (it polls those first). The fix is committed upstream on
-// trex branch fix/agent-proxy-get-body but hasn't reached a released image
-// yet. This proxy forwards straight to the agent mount
-// (http://localhost:8001/plugins/ohdsi/pythia) and injects the `apikey`
-// header eve itself cannot send. Delete this file once the pinned trexsql
-// image includes the agent-proxy GET fix.
+// The agent is reachable only through WebAPI (/WebAPI/trex/pythia), which
+// requires a signed-in user. `eve eval --url` sends no Authorization header,
+// so this forwards eve's requests there with the WebAPI bearer run-evals.sh
+// obtained by logging in.
 import http from "node:http";
 
 const PORT = Number(process.env.EVAL_PROXY_PORT || 8901);
 const UPSTREAM = process.env.EVAL_PROXY_UPSTREAM ||
-  "http://localhost:8001/plugins/ohdsi/pythia";
-const APIKEY = process.env.EVAL_PROXY_APIKEY;
-// Pythia forwards the caller's bearer to WebAPI on every vocabulary and
-// artifact call. eve sends none, so without this WebAPI answers 403 and every
-// concept search comes back empty.
+  "http://localhost:8080/WebAPI/trex/pythia";
 const BEARER = process.env.EVAL_PROXY_BEARER;
 
-if (!APIKEY) {
+if (!BEARER) {
   console.error(
-    "eval-auth-proxy: EVAL_PROXY_APIKEY is required (service-role key) — refusing to start",
+    "eval-auth-proxy: EVAL_PROXY_BEARER is required (a WebAPI login token) — refusing to start",
   );
   process.exit(1);
 }
@@ -51,9 +42,8 @@ const server = http.createServer((req, res) => {
   const headers = {
     ...stripHopByHop(req.headers),
     host: upstreamUrl.host,
-    apikey: APIKEY,
+    authorization: `Bearer ${BEARER}`,
   };
-  if (BEARER && !headers.authorization) headers.authorization = `Bearer ${BEARER}`;
 
   let upstreamRes;
 

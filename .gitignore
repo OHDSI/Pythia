@@ -31,8 +31,11 @@ figures/*.mp4
 figures/*.webm
 figures/*.gif
 
-# TrexSQL per-source cache (bind-mounted into trex; rebuilt on demand)
+# TrexSQL per-source cache from the single-container stack (now a named volume)
 /trexsql-cache/
+
+# trexsql plugin jar built locally for docker/webapi (see its Dockerfile)
+/docker/webapi/*.jar
 
 # Local drafts for talks and papers. They live next to the code while being
 # written but are not part of the product.

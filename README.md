@@ -45,7 +45,7 @@ Open <https://localhost> and sign in as `admin` / `admin`. The certificate is
 self-signed, so your browser warns you once before letting you through.
 
 The first start downloads about 10 GB and loads the demo database, which takes a
-few minutes. `docker compose logs -f trex` follows the backend as it comes up.
+few minutes. `docker compose logs -f atlas3-webapi` follows WebAPI as it comes up.
 ATLAS is ready when <https://localhost/WebAPI/info> answers.
 
 ## Your first cohort
@@ -73,17 +73,23 @@ the assistant.
 
 ## What is running
 
-`docker compose up` starts four containers:
+`docker compose up` starts five containers:
 
 | | |
 |---|---|
 | ATLAS | the OHDSI cohort builder, with the Pythia panel added, served over HTTPS |
-| trex | the backend that runs Pythia and hosts an embedded OHDSI WebAPI |
+| WebAPI | the standard OHDSI WebAPI, with the trexsql plugin added for live patient counts |
+| trex | runs Pythia |
 | Eunomia database | ATLAS metadata and the demo patient data |
-| trex database | the backend's own storage |
+| trex database | trex's own storage |
 
-The embedded OHDSI WebAPI is available at <http://localhost:8080/WebAPI> if you
-want to reach it directly.
+WebAPI is available at <http://localhost:8080/WebAPI> if you want to reach it
+directly. trex is not: it has no port of its own. ATLAS and anything else
+reaches it through WebAPI, under `/WebAPI/trex/`, with a WebAPI sign-in, and
+trex then acts as that WebAPI user. Everyone who can sign in can use Pythia;
+the rest of trex is for WebAPI administrators. Those rights are the WebAPI
+permissions `trex:pythia`, `trex:access` and `trex:admin`, set up by
+`atlasdb/220_trex_permissions.sql`.
 
 ## Configuration
 
@@ -122,14 +128,16 @@ Google Cloud. Put the settings for the route you use in `.env`:
 `GOOGLE_VERTEX_CREDENTIALS` is the service-account key JSON on one line. The
 `bedrock-openai`, `azure`, `azure-anthropic` and `vertex*` routes and AWS access
 keys need a trex build that includes them (OHDSI/trex#359); until the pinned
-image does, point `TREX_IMAGE` at such a build. Restart the backend after
+image does, point `TREX_IMAGE` at such a build. Restart trex after
 changing any of these: `docker compose up -d trex`.
 
 ### Choosing versions
 
-ATLAS and the backend run at versions pinned in `docker-compose.yml`, so the
+ATLAS, WebAPI and trex run at versions pinned in `docker-compose.yml`, so the
 stack behaves the same on every machine. `ATLAS_IMAGE` and `TREX_IMAGE` point it
-at a different build if you need one.
+at a different build if you need one. WebAPI is the upstream image at
+`WEBAPI_DIGEST` with the trexsql plugin `TREXSQL_JAR` put in; both are described
+in `docker/webapi/Dockerfile`.
 
 ## Stopping and starting again
 
@@ -139,10 +147,9 @@ docker compose up -d       # pick up where you left off
 docker compose down -v     # remove everything, including cohorts you saved
 ```
 
-`trexsql-cache/` holds a cache of the demo database that powers the live patient
-counts shown while you build a cohort. It sits outside the containers so it
-survives a restart. If you delete it those counts stop working until you rebuild
-it, which you can do from **Configuration** inside ATLAS.
+The live patient counts shown while you build a cohort come from a cache of the
+demo database. You build it once from **Configuration** inside ATLAS; it is kept
+in a Docker volume, so it survives a restart and is removed by `down -v`.
 
 ## If something is not right
 
@@ -151,7 +158,8 @@ it, which you can do from **Configuration** inside ATLAS.
 up the change.
 
 **ATLAS loads but has no data sources.** The demo database is still loading on
-first start. `docker compose logs -f trex` shows when it is ready.
+first start. `docker compose logs -f atlas3-webapi atlas3-db-init` shows when it
+is ready.
 
 **Pythia says it cannot find a concept.** Eunomia is a small synthetic dataset
 and many concepts are not in it. Try one of the conditions listed above.
