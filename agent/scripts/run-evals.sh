@@ -28,17 +28,13 @@ set -a
 [ -f ../../.env ] && . ../../.env
 set +a
 
-# Route selection. The canonical /WebAPI proxy route is only used when it is
-# explicitly requested, because a passing health check does NOT mean it can run
-# an eval: on the currently pinned trexsql image GET /eve/v1/health returns 200
-# while the streaming turn dies inside the proxy servlet (ring response copy
-# throws, visible in `docker compose logs trex`). Selecting it on the strength
-# of the health probe made every eval sit until its timeout with no output and
-# no error — half an hour to learn nothing. The sidecar talks to the agent
-# mount directly and runs the same suite in seconds, so it is the default.
+# Route. The agent is reachable only through WebAPI (/WebAPI/trex/pythia), and
+# WebAPI wants a signed-in user, which eve cannot supply: it sends no
+# Authorization header. So the default is a local sidecar that logs in to
+# WebAPI once and adds the bearer to every request eve makes. The agent then
+# runs as that WebAPI user, the same way it does for someone in the browser.
 #
-# Set PYTHIA_EVAL_URL to force a specific route (e.g. the canonical one, to
-# check whether a newer trexsql image has fixed the streaming path).
+# Set PYTHIA_EVAL_URL to point eve straight at a URL that needs no login.
 URL="${PYTHIA_EVAL_URL:-}"
 
 if [ -n "$URL" ]; then
@@ -51,35 +47,27 @@ if [ -n "$URL" ]; then
   NODE_TLS_REJECT_UNAUTHORIZED=0 exec npx eve eval --strict --junit .eve/junit.xml --url "$URL" "$@"
 fi
 
-# Default: local sidecar onto the agent mount, injecting the apikey header eve
-# cannot send itself.
-
-KEY="$(cd ../.. && docker compose exec -T postgres psql -U postgres -d testdb -t -A \
-  -c "SELECT value #>> '{}' FROM trexdb.setting WHERE key='auth.serviceRoleKey'" 2>/dev/null | tr -d '[:space:]' || true)"
-
-if [ -z "$KEY" ]; then
-  echo "pythia agent not reachable via the local sidecar" >&2
+WEBAPI_URL="${PYTHIA_EVAL_WEBAPI_URL:-http://localhost:8080/WebAPI}"
+# The stack seeds admin/admin.
+BEARER="$(curl -sf --max-time 20 -X POST "$WEBAPI_URL/user/login/db" \
+  --data-urlencode "login=${PYTHIA_EVAL_WEBAPI_USER:-admin}" --data-urlencode "password=${PYTHIA_EVAL_WEBAPI_PASSWORD:-admin}" \
+  | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(JSON.parse(s).jwt||"")}catch{}})' || true)"
+if [ -z "$BEARER" ]; then
+  echo "could not log in to WebAPI at $WEBAPI_URL" >&2
   echo "is the stack up? -> docker compose up -d (from the repo root)" >&2
-  echo "fallback also failed: could not extract auth.serviceRoleKey via docker compose exec postgres psql" >&2
   exit 1
 fi
 
-DIRECT_URL="http://localhost:8001/plugins/ohdsi/pythia"
-if ! curl -sf --max-time 10 -H "apikey: $KEY" "$DIRECT_URL/eve/v1/health" >/dev/null 2>&1; then
-  echo "direct mount $DIRECT_URL/eve/v1/health is unhealthy even with apikey" >&2
+AGENT_URL="$WEBAPI_URL/trex/pythia"
+code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Authorization: Bearer $BEARER" "$AGENT_URL/eve/v1/health" || true)"
+if [ "$code" != "200" ]; then
+  echo "$AGENT_URL/eve/v1/health answered $code for a signed-in user" >&2
+  echo "401/403: the WebAPI login lacks the trex:pythia permission; 502: trex is not up yet (docker compose logs trex)" >&2
   exit 1
 fi
 
 EVAL_PROXY_PORT="${EVAL_PROXY_PORT:-8901}"
-# WebAPI login for the agent's vocabulary calls; the stack seeds admin/admin.
-BEARER="$(curl -sf --max-time 20 -X POST "${PYTHIA_EVAL_WEBAPI_URL:-http://localhost:8080/WebAPI}/user/login/db" \
-  --data-urlencode "login=${PYTHIA_EVAL_WEBAPI_USER:-admin}" --data-urlencode "password=${PYTHIA_EVAL_WEBAPI_PASSWORD:-admin}" \
-  | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(JSON.parse(s).jwt||"")}catch{}})' || true)"
-if [ -z "$BEARER" ]; then
-  echo "could not log in to WebAPI; vocabulary searches will be denied and concept evals will fail" >&2
-fi
-
-EVAL_PROXY_BEARER="$BEARER" EVAL_PROXY_UPSTREAM="$DIRECT_URL" EVAL_PROXY_APIKEY="$KEY" EVAL_PROXY_PORT="$EVAL_PROXY_PORT" \
+EVAL_PROXY_BEARER="$BEARER" EVAL_PROXY_UPSTREAM="$AGENT_URL" EVAL_PROXY_PORT="$EVAL_PROXY_PORT" \
   node ../scripts/eval-auth-proxy.mjs &
 PID=$!
 trap 'kill "$PID" 2>/dev/null || true' EXIT

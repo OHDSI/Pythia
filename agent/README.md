@@ -155,7 +155,9 @@ starts one Deno worker per agent with `TREX_AGENT_DIR` set to
 
 In this repo's dev stack (`docker-compose.yml`), `agent/plugin` is bind-mounted
 read-only into the trex container's plugins-dev path and served at
-`/plugins/ohdsi/pythia/*` on port 8001.
+`/plugins/ohdsi/pythia/*` on trex's port 8001. That port is not published on
+the host: WebAPI runs in its own container and is the only way in, at
+`/WebAPI/trex/pythia/*`.
 
 ## Environment variables
 
@@ -203,66 +205,33 @@ require a POSIX checkout — on Windows, enable `core.symlinks` (and re-clone,
 or `git config core.symlinks true && git checkout -- plugin/eval-root`) or
 the eval-root fixture breaks (eve finds zero evals).
 
-### Auth: go through the WebAPI proxy, not :8001 directly
+### Auth: evals sign in to WebAPI
 
-`/plugins/ohdsi/pythia` on :8001 is gated by trex's `authContext` +
-`pluginAuthz` middleware, which requires a `apikey: <service_role>` header
-(see `core/server/middleware/auth-context.ts` and `plugin-authz.ts` in the
-trex repo). `eve eval` has **no `--header`/`-H` flag** — that flag exists
-only on `eve dev` (checked against the installed `eve@0.19.0` CLI's
-`createCliProgram` in `node_modules/eve/dist/src/cli/run.js`). The only
-eval-side auth knob is the `EVE_EVAL_AUTH_TOKEN` env var, and it is sent
-*exclusively* as `Authorization: Bearer <token>`
-(`eve/dist/src/evals/cli/eval-client.js`) — which doesn't help here, because
-trex's `authContext` explicitly refuses to accept `service_role`/`anon`
-keys over the Authorization channel (they must arrive via `apikey`) and
-falls through to "no valid auth" instead. So neither a CLI flag nor
-`EVE_EVAL_AUTH_TOKEN` can get a bare `--url http://localhost:8001/plugins/ohdsi/pythia`
-run past pluginAuthz.
+trex publishes no port. The agent is reached at `/WebAPI/trex/pythia/*`, where
+WebAPI's trexsql plugin (`plugins/bao/java/src/trexsql/webapi.clj`'s
+`agent-proxy-handler` in the trex repo) requires a signed-in WebAPI user with
+the `trex:pythia` permission, then forwards to trex with trex's service key and
+the name of that user. The agent runs as that user, exactly as it does for
+someone in the browser.
 
-Point `eve eval` at the **WebAPI proxy** instead — trex's bao plugin
-(`plugins/bao/java/src/trexsql/webapi.clj`'s `agent-proxy-handler`) forwards
-`/WebAPI/trex/pythia/*` to `:8001/plugins/ohdsi/pythia/*` and injects the
-`apikey: <service_role>` header itself, unconditionally, on every request
-it proxies (see trex repo, `fix(bao): route /WebAPI/trex/pythia to the
-agents plugin mount`). That means no `EVE_EVAL_AUTH_TOKEN` is even required
-for the eval run to pass pluginAuthz — the proxy supplies it:
+`eve eval` cannot sign in: it has no `--header` flag, and nothing on its side
+logs in to WebAPI. So `scripts/run-evals.sh` logs in once
+(`PYTHIA_EVAL_WEBAPI_USER` / `PYTHIA_EVAL_WEBAPI_PASSWORD`, default
+`admin`/`admin`) and starts a local sidecar (`scripts/eval-auth-proxy.mjs`, on
+`127.0.0.1:8901`) that adds the resulting `Authorization: Bearer` header to
+every request eve makes.
+
+To check the agent is alive by hand:
 
 ```sh
-docker compose up   # brings up trex (:8001/:8080) and the atlas3-caddy frontend (:443)
-npx eve@latest eval --url https://localhost/WebAPI/trex/pythia
+TOKEN=$(curl -s -X POST http://localhost:8080/WebAPI/user/login/db \
+  -d 'login=admin&password=admin' | node -pe 'JSON.parse(require("fs").readFileSync(0)).jwt')
+curl -sS http://localhost:8080/WebAPI/trex/pythia/eve/v1/health \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
-This is the same base URL Caddy fronts for the browser (`Caddyfile`'s
-`handle /WebAPI/*` block, matching `WEBAPI_URL`'s default of
-`https://localhost/WebAPI`) — Caddy's dev TLS cert is self-signed (`tls
-internal`); if eve's fetch rejects it, run with
-`NODE_TLS_REJECT_UNAUTHORIZED=0` for that one command.
-
-If you only need to sanity-check the mount is alive (not run structured
-evals), curl it directly with the service_role key as a fallback — read
-`auth.serviceRoleKey` from the trex metadata DB, or the
-`BAO_AGENT_SERVICE_ROLE_KEY` env fallback (see `read-service-role-key` in
-`webapi.clj`):
-
-```sh
-curl -sS http://localhost:8001/plugins/ohdsi/pythia/eve/v1/health \
-  -H "apikey: $BAO_AGENT_SERVICE_ROLE_KEY"
-```
-
-**Known bug in the currently pinned trex image:** the bao agent proxy 500s
-on **bodyless GETs** (`/eve/v1/health`, `/eve/v1/info`), so the canonical
-`https://localhost/WebAPI/trex/pythia` route fails eve's health probe before
-any eval runs. The fix is committed on the trex repo's
-`fix/agent-proxy-get-body` branch but not yet in a released image.
-Meanwhile `scripts/run-evals.sh` detects the unhealthy proxy route and falls
-back automatically to a local sidecar (`scripts/eval-auth-proxy.mjs`, on
-`127.0.0.1:8901`) that talks to the `:8001` mount directly and injects the
-`apikey` header eve cannot send — the "falling back to local auth-injecting
-sidecar" notice in eval output is expected, not a failure. For the same
-reason, CI waits on the **direct `:8001` mount** rather than the proxy
-route: a `401` there proves the plugin route is alive without needing the
-apikey.
+Without the header that returns 401; while trex is still starting it returns
+502.
 
 ### Models: two separate paths
 
