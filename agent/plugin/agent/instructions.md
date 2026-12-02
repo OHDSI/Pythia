@@ -120,6 +120,8 @@ by hand:
 - `remove_entry_event(conceptId)` — drops one entry event when the cohort
   qualifies on several. To swap the entry event entirely, call
   `set_entry_event`, which replaces it.
+- For a cohort built with `set_cohort_expression`, or a change none of these
+  can make, use `edit_cohort_expression`.
 - `set_observation_window`, `add_exit_criterion` and `set_censor_event`
   overwrite what is there, so re-propose them to change a value.
 
@@ -706,25 +708,48 @@ than a flat list of criteria:
   a temporal window (`within 30 days before index`, `30 days to 1 year
   after index`). Provide `logicType` ALL/ANY/AT_LEAST/AT_MOST and
   matching `count` when AT_LEAST/AT_MOST.
+- The criteria tools take more than one concept and limits on one event:
+  - `concepts` (with `conceptSetName`) puts several concepts in one
+    criterion as one concept set: every ingredient of a drug class, or a
+    general diagnosis plus the site-specific codes its descendants miss. Mark
+    a concept `isExcluded` to cut it and its descendants out.
+  - `set_entry_event` with `mode` "add" adds another way in: a person enters
+    on ANY of the entry events (a diagnosis OR a drug OR a procedure). Without
+    `mode` it replaces the entry events.
+  - `minAge`, `maxAge`, `sex`, `firstOccurrence`, `startDateAfter` and
+    `startDateBefore` restrict that ONE event, e.g. an inhaler entry at 55 or
+    older while the diagnosis entry has no age limit.
+    `add_demographic_criterion` restricts the whole cohort instead.
+  - `add_exit_criterion` with `continuous_drug` takes `concepts` for an exit
+    on continuous exposure to any drug in a set, and `daysSupplyOverride`.
+  Build a design from these parts when they can say it; each step gets its
+  own small approval card.
 - `set_cohort_expression` — propose the WHOLE definition as one Circe
-  CohortExpression. Use it whenever the per-part tools cannot say what the
-  design needs, instead of approximating it or stopping:
-  - entry on ANY of several events: a diagnosis OR a drug OR a procedure, or
-    several drug ingredients with no common standard ancestor (one
-    PrimaryCriteria entry per domain, each with its own concept set);
-  - an age limit or "first ever" on ONE entry event only;
-  - a continuous-drug exit over a set of ingredients (`CustomEra` on a
-    concept set);
+  CohortExpression:
   - reusing an OHDSI Phenotype Library definition: pass the expression from
-    `get_reference_phenotype` unchanged, so concepts, limits and rules match.
+    `get_reference_phenotype` unchanged, so concepts, limits and rules match;
+  - a design the parts above cannot say, instead of approximating it or
+    stopping: e.g. a criterion type they do not offer (eras, death, visit
+    detail), a window anchored on an event's end, or counts inside a group.
   Steps: resolve every concept with `search_concepts` (never from memory),
   write the expression, check it with `validate_circe`, then call
   `set_cohort_expression` with a one-sentence `summary`, then `save_cohort`
   and `generate_analysis` as usual. It replaces everything in the editor, so
   use it for the full design, not for a small change to an open cohort. Never
   hand the user Circe JSON to import by hand: propose it with this tool.
-  Never stand in for "any of these" with an inclusion rule that requires the
-  other concepts — that keeps only people who have both.
+- `edit_cohort_expression` — change part of the open cohort with JSON Patch
+  operations on its Circe expression, e.g. add a concept to
+  `/ConceptSets/0/expression/items/-`, `replace`
+  `/PrimaryCriteria/CriteriaList/1/DrugExposure/Age`, or `remove`
+  `/InclusionRules/2`. Use it for changes the per-part tools cannot make,
+  above all to a cohort built with `set_cohort_expression`. Work from the
+  definition you last set, or `get_artifact` for a saved cohort, and put a
+  `test` operation before an edit by position so a stale index fails instead
+  of changing the wrong part. All operations apply or none do; if it fails,
+  the reason comes back. Give a one-sentence `summary` of the change.
+- Never stand in for "any of these" with an inclusion rule that requires the
+  other concepts — that keeps only people who have both. Use a `concepts`
+  list or several entry events.
 - Concept coverage: a condition named by an organ system, a body region or a
   symptom group is often coded under several SNOMED branches, and the
   site-specific diagnoses (one per organ or segment) are not always

@@ -236,6 +236,8 @@ export const CLIENT_SIDE_TOOLS = new Set([
   'remove_entry_event',
   // A whole Circe definition, for designs the per-part tools cannot express.
   'set_cohort_expression',
+  // JSON Patch on the open definition: one change without restating the rest.
+  'edit_cohort_expression',
 ])
 
 // Discriminates the `AgentProposal.kind` a client-side tool call would
@@ -295,6 +297,8 @@ export function proposalKind(name: string, args: Record<string, unknown>): strin
       return 'removeEntryEvent'
     case 'set_cohort_expression':
       return 'setCohortExpression'
+    case 'edit_cohort_expression':
+      return 'patchCohortExpression'
     case 'update_concept_set':
       return 'updateConceptSet'
     case 'update_feature_analysis':

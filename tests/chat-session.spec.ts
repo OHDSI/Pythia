@@ -224,6 +224,7 @@ describe('proposalKind (fidelity with ATLAS translateCapability)', () => {
       ['remove_inclusion_rule', { name: 'x' }, 'removeInclusionRule'],
       ['remove_entry_event', { conceptId: 1 }, 'removeEntryEvent'],
       ['set_cohort_expression', { expression: {} }, 'setCohortExpression'],
+      ['edit_cohort_expression', { operations: [] }, 'patchCohortExpression'],
       ['not_a_real_tool', {}, null],
     ]
     for (const [name, args, expected] of cases) {
@@ -1026,6 +1027,7 @@ describe('every proposal capability is registered as client-side', () => {
       'add_qualifying_criterion', 'set_event_limits', 'set_censor_window',
       'set_era_collapse', 'use_concept_set', 'remove_inclusion_rule', 'remove_entry_event',
       'set_cohort_expression',
+      'edit_cohort_expression',
     ]
     for (const name of mappable) {
       expect(proposalKind(name, {}), `${name} has no kind`).toBeTruthy()

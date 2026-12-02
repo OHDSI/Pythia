@@ -77,7 +77,9 @@
 ;; qualifying event () unless". Pin the quoted phrases the guidance relies on.
 (deftest set-cohort-expression-guidance-survives-intact
   (doseq [phrase ["keep EVERY qualifying event (\"All\")"
-                  "an age limit or \"first ever\" on ONE entry event only"
+                  "`set_entry_event` with `mode` \"add\" adds another way in"
+                  "restrict that ONE event"
+                  "`edit_cohort_expression` — change part of the open cohort"
                   "Never stand in for \"any of these\""
                   "site-specific diagnoses (one per organ or segment)"
                   "`set_cohort_expression` with a one-sentence `summary`"]]

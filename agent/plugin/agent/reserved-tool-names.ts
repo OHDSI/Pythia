@@ -16,6 +16,7 @@ export const RESERVED_TOOL_NAMES: readonly string[] = [
   "create_plan",
   "create_standalone_concept_set",
   "draft_concept_set_spec",
+  "edit_cohort_expression",
   "generate_analysis",
   "get_analysis_results",
   "get_artifact",

@@ -49,6 +49,7 @@ import IncidenceRateProposalCard from './IncidenceRateProposalCard.vue'
 import UpdateProposalCard from './UpdateProposalCard.vue'
 import CohortSettingProposalCard from './CohortSettingProposalCard.vue'
 import CohortExpressionProposalCard from './CohortExpressionProposalCard.vue'
+import CohortExpressionEditCard from './CohortExpressionEditCard.vue'
 import GenerateAnalysisProposalCard from './GenerateAnalysisProposalCard.vue'
 import SaveCohortProposalCard from './SaveCohortProposalCard.vue'
 import ProposalGroupCard from './ProposalGroupCard.vue'
@@ -582,6 +583,7 @@ function cardComponentFor(toolName: string) {
     case 'remove_inclusion_rule':
     case 'remove_entry_event': return CohortSettingProposalCard
     case 'set_cohort_expression': return CohortExpressionProposalCard
+    case 'edit_cohort_expression': return CohortExpressionEditCard
     default: return CriterionProposalCard
   }
 }
