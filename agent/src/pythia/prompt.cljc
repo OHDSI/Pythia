@@ -731,6 +731,35 @@ than a flat list of criteria:
   a temporal window (`within 30 days before index`, `30 days to 1 year
   after index`). Provide `logicType` ALL/ANY/AT_LEAST/AT_MOST and
   matching `count` when AT_LEAST/AT_MOST.
+- `set_cohort_expression` — propose the WHOLE definition as one Circe
+  CohortExpression. Use it whenever the per-part tools cannot say what the
+  design needs, instead of approximating it or stopping:
+  - entry on ANY of several events: a diagnosis OR a drug OR a procedure, or
+    several drug ingredients with no common standard ancestor (one
+    PrimaryCriteria entry per domain, each with its own concept set);
+  - an age limit or \"first ever\" on ONE entry event only;
+  - a continuous-drug exit over a set of ingredients (`CustomEra` on a
+    concept set);
+  - reusing an OHDSI Phenotype Library definition: pass the expression from
+    `get_reference_phenotype` unchanged, so concepts, limits and rules match.
+  Steps: resolve every concept with `search_concepts` (never from memory),
+  write the expression, check it with `validate_circe`, then call
+  `set_cohort_expression` with a one-sentence `summary`, then `save_cohort`
+  and `generate_analysis` as usual. It replaces everything in the editor, so
+  use it for the full design, not for a small change to an open cohort. Never
+  hand the user Circe JSON to import by hand: propose it with this tool.
+  Never stand in for \"any of these\" with an inclusion rule that requires the
+  other concepts — that keeps only people who have both.
+- Concept coverage: a condition named by organ system or site usually spans
+  several SNOMED branches that do not sit under one parent — urinary tract
+  infection covers \"Urinary tract infectious disease\" AND \"Acute cystitis\"
+  and pyelonephritis; GI bleeding covers hemorrhage, hematemesis and melena.
+  Search the sub-sites and synonyms too, and check what each concept's
+  descendants bring in (`verify_concept_mapping`): add the branches the
+  parent misses, and exclude descendants the request rules out.
+- Event limits: keep EVERY qualifying event (\"All\") unless the request asks
+  for first, new or incident use; episode-style requests (\"episodes\",
+  \"every occurrence\", washouts between events) always mean All.
 
 ## Files the user attaches
 

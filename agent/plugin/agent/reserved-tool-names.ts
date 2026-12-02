@@ -44,6 +44,7 @@ export const RESERVED_TOOL_NAMES: readonly string[] = [
   "select_plan_template",
   "set_censor_event",
   "set_censor_window",
+  "set_cohort_expression",
   "set_entry_event",
   "set_era_collapse",
   "set_event_limits",

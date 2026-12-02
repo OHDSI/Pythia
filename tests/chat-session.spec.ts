@@ -223,6 +223,7 @@ describe('proposalKind (fidelity with ATLAS translateCapability)', () => {
       ['use_concept_set', { conceptSetId: 7 }, 'useConceptSet'],
       ['remove_inclusion_rule', { name: 'x' }, 'removeInclusionRule'],
       ['remove_entry_event', { conceptId: 1 }, 'removeEntryEvent'],
+      ['set_cohort_expression', { expression: {} }, 'setCohortExpression'],
       ['not_a_real_tool', {}, null],
     ]
     for (const [name, args, expected] of cases) {
@@ -673,6 +674,8 @@ describe('acceptProposal (shared accept pipeline)', () => {
     expect(output.instruction).toContain('could not apply it: Failed to save cohort to server')
     expect(output.instruction).toContain('do not adopt an existing artifact')
     expect(output).not.toHaveProperty('savedId')
+    // The card reads this to say "could not apply" instead of "Applied".
+    expect(proposals.value['tc-acc-fail'].applyError).toBe('Failed to save cohort to server')
   })
 
   it('still reports a failure when ATLAS gives no reason', async () => {
@@ -1022,6 +1025,7 @@ describe('every proposal capability is registered as client-side', () => {
       'update_incidence_rate', 'generate_analysis', 'add_demographic_criterion',
       'add_qualifying_criterion', 'set_event_limits', 'set_censor_window',
       'set_era_collapse', 'use_concept_set', 'remove_inclusion_rule', 'remove_entry_event',
+      'set_cohort_expression',
     ]
     for (const name of mappable) {
       expect(proposalKind(name, {}), `${name} has no kind`).toBeTruthy()

@@ -71,3 +71,14 @@
                   "get_cohort_generation_summary"
                   "unless it asks for a new cohort"]]
     (is (clojure.string/includes? prompt/base-prompt needle) needle)))
+
+;; An unescaped quote inside the prompt string splits it, and the words between
+;; the quotes vanish without a compile error: the agent once read "keep EVERY
+;; qualifying event () unless". Pin the quoted phrases the guidance relies on.
+(deftest set-cohort-expression-guidance-survives-intact
+  (doseq [phrase ["keep EVERY qualifying event (\"All\")"
+                  "an age limit or \"first ever\" on ONE entry event only"
+                  "Never stand in for \"any of these\""
+                  "\"Urinary tract infectious disease\" AND \"Acute cystitis\""
+                  "`set_cohort_expression` with a one-sentence `summary`"]]
+    (is (str/includes? prompt/base-prompt phrase) phrase)))

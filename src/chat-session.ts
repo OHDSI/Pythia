@@ -234,6 +234,8 @@ export const CLIENT_SIDE_TOOLS = new Set([
   'use_concept_set',
   'remove_inclusion_rule',
   'remove_entry_event',
+  // A whole Circe definition, for designs the per-part tools cannot express.
+  'set_cohort_expression',
 ])
 
 // Discriminates the `AgentProposal.kind` a client-side tool call would
@@ -291,6 +293,8 @@ export function proposalKind(name: string, args: Record<string, unknown>): strin
       return 'removeInclusionRule'
     case 'remove_entry_event':
       return 'removeEntryEvent'
+    case 'set_cohort_expression':
+      return 'setCohortExpression'
     case 'update_concept_set':
       return 'updateConceptSet'
     case 'update_feature_analysis':
@@ -653,6 +657,7 @@ export function resolveProposal(
             'it may belong to someone else. Fix the cause and propose the step again, or tell the user what went wrong.',
         }
       : null
+  if (failedBits) p.applyError = failedBits.error
   const savedBits = failedBits ??
     (decision === 'accepted' && result && result.id != null
       ? {
