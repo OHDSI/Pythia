@@ -15,8 +15,6 @@
    {:name "cohort-edit" :params ["id"] :label "Cohort editor"}
    {:name "profiles" :params [] :label "Profiles"}
    {:name "profiles-source" :params ["sourceKey"] :label "Profiles (source)"}
-   {:name "profile-view" :params ["sourceKey" "personId"] :label "Patient profile"}
-   {:name "profile-view-cohort" :params ["sourceKey" "personId" "cohortId"] :label "Patient profile (cohort)"}
    {:name "api-keys" :params [] :label "API keys"}
    {:name "feature-analyses" :params [] :label "Feature analyses"}
    {:name "characterizations" :params [] :label "Characterizations"}
@@ -30,6 +28,8 @@
    {:name "characterization-version-preview" :params ["id" "version"] :label "Characterization version preview"}
    {:name "cohort-version-preview" :params ["id" "version"] :label "Cohort version preview"}
    {:name "conceptset-version-preview" :params ["id" "version"] :label "Concept set version preview"}
+   {:name "conceptset-new" :params [] :label "New concept set"}
+   {:name "conceptset-edit" :params ["id"] :label "Concept set editor"}
    {:name "concepts" :params [] :label "Concept sets"}
    {:name "concept-detail" :params ["sourceKey" "conceptId"] :label "Concept detail"}
    {:name "pathway-new" :params [] :label "New pathway"}
