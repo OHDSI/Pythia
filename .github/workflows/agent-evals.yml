@@ -100,7 +100,7 @@ jobs:
   # get there: they stop at the first client-side proposal.
   cohort-e2e:
     runs-on: ubuntu-latest
-    # Seven agent sessions at several minutes of model time each.
+    # Eleven agent sessions at a few minutes of model time each.
     timeout-minutes: 150
     env:
       AWS_REGION: us-east-1

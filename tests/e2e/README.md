@@ -38,17 +38,45 @@ shows unsaved cohorts too.
   cohort finds patients
 - **against validated phenotypes** (`reference-phenotypes.e2e.ts`): the cohort
   is compared with an OHDSI Phenotype Library definition (fixtures pinned to
-  v3.37.0, the tag the agent reads). The comparison covers recall and precision
-  of the resolved index concepts, the concepts the reference excludes, and the
-  Jaccard overlap of the patients in both cohorts once each is generated on
-  Eunomia.
+  v3.37.0, the tag the agent reads). The comparison covers:
+  - recall and precision of the resolved index concepts, and the concepts the
+    reference excludes
+  - the Jaccard overlap of the patients in both cohorts once each is generated
+    on Eunomia, and of their episodes: (person, start date) for entry logic,
+    (person, start, end) for the exit strategy
+  - the logic of the definition itself (`logic.ts`): one episode per person or
+    every event, the exit strategy, washout windows, prior-history exclusions
+    and age limits, compared with the reference's
+
+The scenarios range from single-condition index events (sinusitis,
+pharyngitis, otitis media, GI hemorrhage) to definitions with real logic,
+tagged `@complex`:
+
+| Reference | Exercises |
+|---|---|
+| #1182 opioid exposure | drug entry event, exit when continuous exposure ends |
+| #1186 urinary tract infection | 30-day washout, fixed-duration exit |
+| #1197 GI bleeding | condition or procedure entry, 45-day washout, 7-day episodes |
+| #1263 COPD | first event, drug entry at age 55 or older, no prior asthma, exit at end of observation |
+
+The logic comparison exists because Eunomia cannot show most of this logic in
+the data. Generated without its washout, #1186 yields exactly the same
+episodes; #1263 without the asthma exclusion differs by four people, and
+with every event instead of the first, or without its age limit, not at all.
+Only exit strategies and event limits move the episode overlap. Eunomia also
+has no usable lab values (the library's HbA1c ≤ 7% cohort, #976, finds no
+one), so measurement-based entry events cannot be tested on it; see
+"Limits" below.
 
 Pythia can fetch library phenotypes itself, which would make that comparison
 circular. So there are two kinds of library scenario:
 
-- **blind**: the request rules the library out. The trace must show no
-  library or saved-concept-set tool was used (otherwise the test fails), and
-  the agent's own cohort is scored against the hidden reference.
+- **blind**: the request rules the library out. The test fails if the agent
+  adopts a curated definition (`get_reference_phenotype`, `use_concept_set`)
+  or saves a concept it found only by searching curated definitions
+  (`search_phenotypes`, `search_existing_concept_sets`) and in no vocabulary
+  lookup; a search whose results it does not use is noted, not failed. The
+  agent's own cohort is scored against the hidden reference.
 - **reuse**: the request invites a library phenotype. The agent must fetch one,
   and the saved cohort must match the one it fetched exactly, with person
   Jaccard of at least 0.95.
@@ -66,7 +94,9 @@ npx playwright install chromium
 npm run test:e2e              # all; or: npm run test:e2e -- -g blind
 ```
 
-Each agent scenario takes several minutes of model time, and there are seven.
+Each agent scenario takes several minutes of model time, and there are
+eleven; `npm run test:e2e -- --grep @complex` runs only the four complex
+references.
 The test cohorts and reference cohorts are deleted afterwards unless you set
 `PYTHIA_E2E_KEEP=1`. The report has these attachments for each scenario:
 
@@ -74,7 +104,16 @@ The test cohorts and reference cohorts are deleted afterwards unless you set
 - the full trace (`trace.json`)
 - the transcript
 - each saved cohort definition
-- annotations with the concept and person scores
+- annotations with the concept, person, episode and logic scores
+
+## Scorecard
+
+`scorecard-reporter.ts` summarises every run in
+`test-results/scorecard.md` and `scorecard.json`: per scenario its result,
+attempts, duration and agent metrics, and for the reference phenotypes every
+score above. In CI the Markdown is added to the job summary and both files
+are in the `cohort-e2e-artifacts` upload. The thresholds describe a correct
+cohort; they are not loosened to fit a run.
 
 Environment variables: `PYTHIA_E2E_ATLAS_URL` (default `https://localhost`),
 `PYTHIA_E2E_WEBAPI_URL` (default `http://localhost:8080/WebAPI`),
@@ -86,3 +125,16 @@ note when that fails), and `ATLAS_USER` / `ATLAS_PASS` (default `admin` /
 
 CI runs the suite nightly in the `cohort-e2e` job of
 `.github/workflows/agent-evals.yml`.
+
+## Limits
+
+- **Dataset.** Eunomia has 2,694 persons, a subset vocabulary and no lab
+  values. It cannot reveal washouts or exclusions in the data, and it cannot
+  host measurement-based or rarer phenotypes (diabetes, heart failure, atrial
+  fibrillation). Pointing `PYTHIA_E2E_SOURCE_KEY` at a larger synthetic CDM
+  (e.g. Synthea or SynPUF loaded as another WebAPI source) runs the same suite
+  there; the thresholds are calibrated on Eunomia and would need a new
+  calibration run.
+- **Scope.** Only cohort building has a reference set. Concept-set search,
+  characterization, incidence and pathway proposals have no validated
+  answers to score against yet.

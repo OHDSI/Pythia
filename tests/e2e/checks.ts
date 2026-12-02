@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { collectConceptIds, decisionOf, type ToolCall, type ChatTrace } from './trace'
 import { allConceptIds, codesetItems, type CohortExpression, type WebApi } from './webapi'
-import { cohortSubjects, jaccard, resultsDbAvailable } from './results-db'
+import { cohortLogic, compareLogic } from './logic'
+import { cohortEpisodes, cohortSubjects, episodeStarts, jaccard, resultsDbAvailable } from './results-db'
 
 // Client-side tools that change the open artifact. Mirrors CLIENT_SIDE_TOOLS in
 // src/chat-session.ts minus the ones that do not edit (navigate, ask).
@@ -10,7 +11,7 @@ export const PROPOSAL_TOOLS = new Set([
   'set_censor_event', 'add_inclusion_rule', 'save_cohort', 'create_standalone_concept_set',
   'add_demographic_criterion', 'set_event_limits', 'add_qualifying_criterion', 'set_censor_window',
   'set_era_collapse', 'use_concept_set', 'remove_inclusion_rule', 'remove_entry_event', 'generate_analysis',
-  'update_concept_set',
+  'update_concept_set', 'set_cohort_expression',
 ])
 
 // Tools whose output can legitimately be the source of a concept id.
@@ -62,7 +63,7 @@ export function expectHealthyConversation(
     `no vocabulary/library lookup before the first edit (${fmt(firstEdit)})`).toBe(true)
 
   // Build, then save, then generate.
-  const entry = trace.first('set_entry_event') ?? trace.first('use_concept_set')
+  const entry = trace.first('set_entry_event') ?? trace.first('use_concept_set') ?? trace.first('set_cohort_expression')
   const save = trace.first('save_cohort')
   e(save, 'the agent never proposed save_cohort').toBeTruthy()
   if (entry && save) e(save.seq, 'save_cohort came before the entry event').toBeGreaterThan(entry.seq)
@@ -146,6 +147,27 @@ export interface ReferenceThresholds {
   minPrecision: number
   // Person-level agreement of the two generated cohorts.
   minPersonJaccard: number
+  // Episode-level agreement on (person, start date): entry logic such as
+  // washouts, first-event limits and inclusion rules. Unchecked when absent.
+  minStartJaccard?: number
+  // Episode-level agreement on (person, start, end): adds the exit strategy.
+  minEpisodeJaccard?: number
+  // The definitions must agree on event limit, exit, washouts, exclusions and
+  // age (see logic.ts). Unchecked when absent.
+  matchLogic?: boolean
+}
+
+// One score line per comparison, machine-readable for the scorecard reporter.
+export interface ReferenceScore {
+  reference: number
+  name: string
+  recall: number
+  precision: number
+  leakedExcluded: number
+  persons?: { built: number; reference: number; jaccard: number }
+  starts?: number
+  episodes?: number
+  logicDifferences: string[]
 }
 
 // Compares a cohort Pythia built against a validated library phenotype: the
@@ -181,9 +203,20 @@ export async function compareToReference(
   const leaked = [...mine].filter(x => refExcluded.has(x))
   e(leaked, 'index event includes concepts the reference phenotype excludes').toEqual([])
 
+  // The logic around the index event, which the data may not reveal.
+  const logicDifferences = compareLogic(
+    await cohortLogic(api, sourceKey, built.expr, mine),
+    await cohortLogic(api, sourceKey, reference.expr, ref))
+  test.info().annotations.push({ type: 'logic', description: logicDifferences.length ? logicDifferences.join('; ') : 'matches the reference' })
+  if (t.matchLogic) e(logicDifferences.join(' | '), 'logic differs from the reference').toBe('')
+
+  const score: ReferenceScore = { reference: reference.id, name: reference.name, recall, precision, leakedExcluded: leaked.length, logicDifferences }
+  const record = () => test.info().annotations.push({ type: 'score', description: JSON.stringify(score) })
+
   // Same people? Generate the reference next to the built cohort and compare.
   if (!resultsDbAvailable(sourceKey)) {
     test.info().annotations.push({ type: 'note', description: 'results table not reachable; person-level comparison skipped' })
+    record()
     return
   }
   const refId = await api.createCohort(`e2e reference ${reference.id} ${Date.now()}`, reference.expr)
@@ -195,7 +228,17 @@ export async function compareToReference(
     const j = jaccard(a, b)
     test.info().annotations.push({ type: 'persons', description: `built=${a.size} reference=${b.size} jaccard=${j.toFixed(3)}` })
     e(j, `built cohort (${a.size} persons) and reference (${b.size} persons) disagree on who qualifies`).toBeGreaterThanOrEqual(t.minPersonJaccard)
+
+    const ea = cohortEpisodes(sourceKey, built.id)
+    const eb = cohortEpisodes(sourceKey, refId)
+    const js = jaccard(episodeStarts(ea), episodeStarts(eb))
+    const je = jaccard(ea, eb)
+    test.info().annotations.push({ type: 'episodes', description: `built=${ea.size} reference=${eb.size} startJaccard=${js.toFixed(3)} episodeJaccard=${je.toFixed(3)}` })
+    if (t.minStartJaccard !== undefined) e(js, `built cohort (${ea.size} episodes) and reference (${eb.size}) enter people on different days`).toBeGreaterThanOrEqual(t.minStartJaccard)
+    if (t.minEpisodeJaccard !== undefined) e(je, `built cohort and reference episodes end on different days (exit strategy)`).toBeGreaterThanOrEqual(t.minEpisodeJaccard)
+    Object.assign(score, { persons: { built: a.size, reference: b.size, jaccard: j }, starts: js, episodes: je })
   } finally {
+    record()
     if (!process.env.PYTHIA_E2E_KEEP) await api.deleteCohort(refId)
   }
 }

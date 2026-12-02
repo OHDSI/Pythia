@@ -144,19 +144,85 @@ test.describe('reference comparison', () => {
     const built = await saved(api, narrow)
     try {
       await expect(compareToReference(api, sourceKey, built, { id: 327, name: 'Pharyngitis', expr: pharyngitis }, thresholds, strict))
-        .rejects.toThrow(/miss reference concepts 28060/)
+        .rejects.toThrow(/miss reference concepts [\d, ]*\b28060\b/)
     } finally { await api.deleteCohort(built.id) }
   })
 
   test('fail a cohort that finds different people', async ({ api, sourceKey }) => {
-    // Right concepts on paper, but limited to people over 60: recall and
-    // precision pass, so only the person-level check can catch it.
-    const older = structuredClone(pharyngitis) as any
-    older.InclusionRules = [{ name: 'over 60', expression: { Type: 'ALL', CriteriaList: [], DemographicCriteriaList: [{ Age: { Value: 60, Op: 'gt' } }], Groups: [] } }]
-    const built = await saved(api, older)
+    // Right concepts on paper, but limited to women: recall and precision
+    // pass, so only the person-level check can catch it. (An age cut does not
+    // work on every source: in SynPUF nearly everyone is over 65.)
+    const women = structuredClone(pharyngitis) as any
+    women.InclusionRules = [{ name: 'women only', expression: { Type: 'ALL', CriteriaList: [], DemographicCriteriaList: [{ Gender: [{ CONCEPT_ID: 8532, CONCEPT_NAME: 'FEMALE' }] }], Groups: [] } }]
+    const built = await saved(api, women)
     try {
       await expect(compareToReference(api, sourceKey, built, { id: 327, name: 'Pharyngitis', expr: pharyngitis }, thresholds, strict))
         .rejects.toThrow(/disagree on who qualifies/)
+    } finally { await api.deleteCohort(built.id) }
+  })
+
+  // Same concepts, same people, different episodes: the scoring for washouts
+  // and exit strategies has to see what person overlap cannot.
+  const uti = JSON.parse(readFileSync(fileURLToPath(new URL('./fixtures/phenotype-library/1186.json', import.meta.url)), 'utf8')) as CohortExpression
+  const episodic = { minRecall: 1, minPrecision: 1, minPersonJaccard: 0.95, minStartJaccard: 0.95, minEpisodeJaccard: 0.95 }
+
+  test('pass every complex reference against itself', async ({ api, sourceKey }) => {
+    for (const id of [1182, 1186, 1197, 1263]) {
+      const expr = JSON.parse(readFileSync(fileURLToPath(new URL(`./fixtures/phenotype-library/${id}.json`, import.meta.url)), 'utf8')) as CohortExpression
+      const built = await saved(api, expr)
+      try {
+        await compareToReference(api, sourceKey, built, { id, name: `#${id}`, expr }, { ...episodic, matchLogic: true }, strict)
+      } finally { await api.deleteCohort(built.id) }
+    }
+  })
+
+  test('fail a cohort that drops the washout window', async ({ api, sourceKey }) => {
+    // On Eunomia no UTI repeats within 30 days, so the generated episodes are
+    // identical without the washout: only the logic comparison can see it.
+    const noWashout = structuredClone(uti) as any
+    noWashout.InclusionRules = []
+    const built = await saved(api, noWashout)
+    try {
+      await expect(compareToReference(api, sourceKey, built, { id: 1186, name: 'UTI', expr: uti }, { ...episodic, matchLogic: true }, strict))
+        .rejects.toThrow(/washout: reference requires no earlier index event within 30 days; built has none/)
+    } finally { await api.deleteCohort(built.id) }
+  })
+
+  test('fail a cohort that drops an exclusion or an age limit', async ({ api, sourceKey }) => {
+    const copd = JSON.parse(readFileSync(fileURLToPath(new URL('./fixtures/phenotype-library/1263.json', import.meta.url)), 'utf8')) as CohortExpression
+    const loose = structuredClone(copd) as any
+    loose.InclusionRules = []
+    for (const c of loose.PrimaryCriteria.CriteriaList) if (c.DrugExposure) delete c.DrugExposure.Age
+    const built = await saved(api, loose)
+    const lenient = { minRecall: 1, minPrecision: 1, minPersonJaccard: 0.9, matchLogic: true }
+    try {
+      await expect(compareToReference(api, sourceKey, built, { id: 1263, name: 'COPD', expr: copd }, lenient, strict))
+        .rejects.toThrow(/excludes prior .{1,3}Asthma.{1,3} \(any time\); built does not \| age \(DrugExposure\): reference >= 55, built none/)
+    } finally { await api.deleteCohort(built.id) }
+  })
+
+  test('accept an era-collapse encoding of a continuous-exposure exit', async ({ api, sourceKey }) => {
+    // Exposure end plus 30-day era merging describes the same episodes as the
+    // opioid reference's 30-day-gap custom era.
+    const opioids = JSON.parse(readFileSync(fileURLToPath(new URL('./fixtures/phenotype-library/1182.json', import.meta.url)), 'utf8')) as CohortExpression
+    const collapsed = structuredClone(opioids) as any
+    collapsed.EndStrategy = { DateOffset: { DateField: 'EndDate', Offset: 0 } }
+    collapsed.CollapseSettings = { CollapseType: 'ERA', EraPad: 30 }
+    const built = await saved(api, collapsed)
+    try {
+      await compareToReference(api, sourceKey, built, { id: 1182, name: 'Opioids', expr: opioids },
+        { minRecall: 1, minPrecision: 1, minPersonJaccard: 0.95, matchLogic: true }, strict)
+    } finally { await api.deleteCohort(built.id) }
+  })
+
+  test('fail a cohort with the wrong exit strategy', async ({ api, sourceKey }) => {
+    // Same entries, but episodes run 30 days instead of one.
+    const longer = structuredClone(uti) as any
+    longer.EndStrategy = { DateOffset: { DateField: 'StartDate', Offset: 30 } }
+    const built = await saved(api, longer)
+    try {
+      await expect(compareToReference(api, sourceKey, built, { id: 1186, name: 'UTI', expr: uti }, episodic, strict))
+        .rejects.toThrow(/episodes end on different days/)
     } finally { await api.deleteCohort(built.id) }
   })
 })
