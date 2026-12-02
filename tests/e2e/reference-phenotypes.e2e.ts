@@ -62,13 +62,18 @@ const BLIND: BlindCase[] = [
       'keeps taking opioids, allowing gaps of up to 30 days between exposures',
     minRecall: 0.75, minPrecision: 0.75, minPersonJaccard: 0.8, minStartJaccard: 0.7, minEpisodeJaccard: 0.6, matchLogic: true },
   { id: 1186, name: 'Urinary tract infection', covers: ['washout window', 'fixed-duration exit'],
+    // "Lasts one day" read as ending on the diagnosis date (offset 0); the
+    // reference ends the day after (offset 1), so say that.
     ask: 'urinary tract infection episodes: every UTI diagnosis counts, but only when the patient had no UTI ' +
-      'diagnosis in the 30 days before it; each episode lasts one day',
+      'diagnosis in the 30 days before it; each episode ends the day after the diagnosis',
     minRecall: 1, minPrecision: 0.5, minPersonJaccard: 0.8, minStartJaccard: 0.8, minEpisodeJaccard: 0.7, matchLogic: true },
   { id: 1197, name: 'Gastrointestinal bleeding', covers: ['condition or procedure entry', 'washout window', 'fixed-duration exit'],
-    ask: 'gastrointestinal bleeding events, identified by a diagnosis or by a procedure to control GI bleeding; ' +
-      'an event only counts when there was no GI bleeding diagnosis or procedure in the 45 days before it, and ' +
-      'each episode lasts 7 days',
+    // The reference carves out bleeding from the rectum or anus alone. Including
+    // it is a defensible reading of "GI bleeding", so the request states the
+    // scope rather than leaving the agent to guess the library's choice.
+    ask: 'gastrointestinal bleeding events, identified by a diagnosis or by a procedure to control GI bleeding, ' +
+      'not counting bleeding from the rectum or anus alone; an event only counts when there was no GI bleeding ' +
+      'diagnosis or procedure in the 45 days before it, and each episode lasts 7 days',
     minRecall: 0.75, minPrecision: 0.5, minPersonJaccard: 0.8, minStartJaccard: 0.7, minEpisodeJaccard: 0.6, matchLogic: true },
   { id: 1263, name: 'Chronic obstructive lung disease', covers: ['first event', 'drug entry with age', 'exclusion rule', 'end-of-observation exit'],
     ask: 'patients with chronic obstructive lung disease: enter at the first COPD diagnosis, or at the first ' +

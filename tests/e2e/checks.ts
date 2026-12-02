@@ -11,7 +11,7 @@ export const PROPOSAL_TOOLS = new Set([
   'set_censor_event', 'add_inclusion_rule', 'save_cohort', 'create_standalone_concept_set',
   'add_demographic_criterion', 'set_event_limits', 'add_qualifying_criterion', 'set_censor_window',
   'set_era_collapse', 'use_concept_set', 'remove_inclusion_rule', 'remove_entry_event', 'generate_analysis',
-  'update_concept_set',
+  'update_concept_set', 'set_cohort_expression',
 ])
 
 // Tools whose output can legitimately be the source of a concept id.
@@ -63,7 +63,7 @@ export function expectHealthyConversation(
     `no vocabulary/library lookup before the first edit (${fmt(firstEdit)})`).toBe(true)
 
   // Build, then save, then generate.
-  const entry = trace.first('set_entry_event') ?? trace.first('use_concept_set')
+  const entry = trace.first('set_entry_event') ?? trace.first('use_concept_set') ?? trace.first('set_cohort_expression')
   const save = trace.first('save_cohort')
   e(save, 'the agent never proposed save_cohort').toBeTruthy()
   if (entry && save) e(save.seq, 'save_cohort came before the entry event').toBeGreaterThan(entry.seq)
