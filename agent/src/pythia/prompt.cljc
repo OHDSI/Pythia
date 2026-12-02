@@ -750,13 +750,13 @@ than a flat list of criteria:
   hand the user Circe JSON to import by hand: propose it with this tool.
   Never stand in for \"any of these\" with an inclusion rule that requires the
   other concepts — that keeps only people who have both.
-- Concept coverage: a condition named by organ system or site usually spans
-  several SNOMED branches that do not sit under one parent — urinary tract
-  infection covers \"Urinary tract infectious disease\" AND \"Acute cystitis\"
-  and pyelonephritis; GI bleeding covers hemorrhage, hematemesis and melena.
-  Search the sub-sites and synonyms too, and check what each concept's
-  descendants bring in (`verify_concept_mapping`): add the branches the
-  parent misses, and exclude descendants the request rules out.
+- Concept coverage: a condition named by an organ system, a body region or a
+  symptom group is often coded under several SNOMED branches, and the
+  site-specific diagnoses (one per organ or segment) are not always
+  descendants of the general concept. Search the sub-sites and synonyms as
+  well as the general term, and check what each concept's descendants bring
+  in (`verify_concept_mapping`): add the branches the general concept misses,
+  and exclude descendants the request rules out.
 - Event limits: keep EVERY qualifying event (\"All\") unless the request asks
   for first, new or incident use; episode-style requests (\"episodes\",
   \"every occurrence\", washouts between events) always mean All.

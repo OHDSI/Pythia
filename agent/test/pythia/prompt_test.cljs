@@ -79,6 +79,6 @@
   (doseq [phrase ["keep EVERY qualifying event (\"All\")"
                   "an age limit or \"first ever\" on ONE entry event only"
                   "Never stand in for \"any of these\""
-                  "\"Urinary tract infectious disease\" AND \"Acute cystitis\""
+                  "site-specific diagnoses (one per organ or segment)"
                   "`set_cohort_expression` with a one-sentence `summary`"]]
     (is (str/includes? prompt/base-prompt phrase) phrase)))
