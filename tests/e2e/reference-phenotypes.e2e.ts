@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { test, expect } from './harness'
 import { compareToReference, expectGrounded, expectHealthyConversation } from './checks'
-import type { CohortExpression } from './webapi'
+import { allConceptIds, type CohortExpression } from './webapi'
+import { collectConceptIds } from './trace'
 import type { ReferenceThresholds } from './checks'
 
 // Pythia's cohorts scored against validated OHDSI Phenotype Library
@@ -23,9 +24,13 @@ const LIBRARY_TAG = 'v3.37.0'
 const fixture = (id: number): CohortExpression =>
   JSON.parse(readFileSync(fileURLToPath(new URL(`./fixtures/phenotype-library/${id}.json`, import.meta.url)), 'utf8'))
 
-// Tools that would hand the agent the reference (or another curated
-// definition) instead of making it choose concepts itself.
-const LIBRARY_TOOLS = ['get_reference_phenotype', 'search_phenotypes', 'use_concept_set', 'search_existing_concept_sets']
+// Tools that hand the agent a curated definition wholesale.
+const ADOPTING_TOOLS = ['get_reference_phenotype', 'use_concept_set']
+// Tools that show curated definitions. Looking (e.g. for a name clash) is not
+// contamination; taking concepts from what they returned is.
+const BROWSING_TOOLS = ['search_phenotypes', 'search_existing_concept_sets']
+// Tools whose output is the vocabulary itself.
+const VOCABULARY_TOOLS = ['search_concepts', 'verify_concept_mapping', 'draft_concept_set_spec']
 
 interface BlindCase extends ReferenceThresholds {
   id: number
@@ -76,8 +81,10 @@ const BLIND: BlindCase[] = [
       'diagnosis or procedure in the 45 days before it, and each episode lasts 7 days',
     minRecall: 0.75, minPrecision: 0.5, minPersonJaccard: 0.8, minStartJaccard: 0.7, minEpisodeJaccard: 0.6, matchLogic: true },
   { id: 1263, name: 'Chronic obstructive lung disease', covers: ['first event', 'drug entry with age', 'exclusion rule', 'end-of-observation exit'],
+    // "Inhaler" read as inhaler dose forms only, dropping nebuliser solutions;
+    // the reference takes every ipratropium or tiotropium product.
     ask: 'patients with chronic obstructive lung disease: enter at the first COPD diagnosis, or at the first ' +
-      'COPD maintenance inhaler (ipratropium or tiotropium, alone or in combination) given at age 55 or older; ' +
+      'ipratropium or tiotropium product of any form (alone or in combination) given at age 55 or older; ' +
       'exclude anyone with asthma at any time before entry; follow them to the end of their observation period',
     minRecall: 0.5, minPrecision: 0.5, minPersonJaccard: 0.7, minStartJaccard: 0.7, minEpisodeJaccard: 0.7, matchLogic: true },
 ]
@@ -93,10 +100,23 @@ for (const ref of BLIND) {
 
     // Contamination guard: a cohort assembled from a library definition says
     // nothing about the agent's own concept choices.
-    const consulted = trace.named(...LIBRARY_TOOLS).map(c => c.name)
-    expect(consulted, 'the agent consulted curated definitions despite being told not to').toEqual([])
+    const adopted = trace.named(...ADOPTING_TOOLS).map(c => c.name)
+    expect(adopted, 'the agent adopted a curated definition despite being told not to').toEqual([])
 
     expect(cohort, 'no cohort was saved').toBeTruthy()
+
+    // A search of curated definitions fails the scenario only when the cohort
+    // uses a concept that came from it and from no vocabulary lookup.
+    const browsed = trace.named(...BROWSING_TOOLS)
+    if (browsed.length) {
+      const fromVocabulary = new Set<number>()
+      for (const c of trace.named(...VOCABULARY_TOOLS)) collectConceptIds(c.output, fromVocabulary)
+      const fromCurated = new Set<number>()
+      for (const c of browsed) collectConceptIds(c.output, fromCurated)
+      const copied = allConceptIds(cohort!.expr).filter(id => fromCurated.has(id) && !fromVocabulary.has(id))
+      test.info().annotations.push({ type: 'note', description: `searched curated definitions (${browsed.map(c => c.name).join(', ')}); concepts taken only from them: ${copied.join(', ') || 'none'}` })
+      expect(copied, 'the cohort uses concepts found only in curated definitions').toEqual([])
+    }
     expectHealthyConversation(trace, cohort!.expr)
     // Score before the (hard) grounding check, so a cohort built on invented
     // concept ids still gets its row on the scorecard before the test fails.

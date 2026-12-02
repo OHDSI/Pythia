@@ -71,9 +71,12 @@ one), so measurement-based entry events cannot be tested on it; see
 Pythia can fetch library phenotypes itself, which would make that comparison
 circular. So there are two kinds of library scenario:
 
-- **blind**: the request rules the library out. The trace must show no
-  library or saved-concept-set tool was used (otherwise the test fails), and
-  the agent's own cohort is scored against the hidden reference.
+- **blind**: the request rules the library out. The test fails if the agent
+  adopts a curated definition (`get_reference_phenotype`, `use_concept_set`)
+  or saves a concept it found only by searching curated definitions
+  (`search_phenotypes`, `search_existing_concept_sets`) and in no vocabulary
+  lookup; a search whose results it does not use is noted, not failed. The
+  agent's own cohort is scored against the hidden reference.
 - **reuse**: the request invites a library phenotype. The agent must fetch one,
   and the saved cohort must match the one it fetched exactly, with person
   Jaccard of at least 0.95.

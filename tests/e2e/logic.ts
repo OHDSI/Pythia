@@ -28,6 +28,13 @@ const DAYS_EVER = Number.POSITIVE_INFINITY
 
 function exitOf(expr: CohortExpression): Exit {
   const end = expr.EndStrategy as Record<string, any> | null | undefined
+  const eraPad = Number((expr.CollapseSettings as { EraPad?: number } | undefined)?.EraPad ?? 0)
+  // Ending each episode at its event's end and merging episodes less than N
+  // days apart is the same as a continuous-exposure exit with N-day gaps, the
+  // way the opioid reference (#1182) writes it. Count both as one exit.
+  if (end?.DateOffset && (end.DateOffset.DateField ?? 'StartDate') === 'EndDate' && eraPad > 0) {
+    return { kind: 'continuous exposure', gapDays: eraPad, offsetDays: Number(end.DateOffset.Offset ?? 0) }
+  }
   if (end?.DateOffset) return { kind: 'fixed offset', from: end.DateOffset.DateField ?? 'StartDate', days: Number(end.DateOffset.Offset ?? 0) }
   if (end?.CustomEra) return { kind: 'continuous exposure', gapDays: Number(end.CustomEra.GapDays ?? 0), offsetDays: Number(end.CustomEra.Offset ?? 0) }
   return { kind: 'end of observation' }
