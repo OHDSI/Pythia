@@ -30,7 +30,8 @@
     ;; age / sex, the criteria with no concept set
     "add_demographic_criterion"
     ;; the rest of the cohort model the editor exposes
-    "set_event_limits" "add_qualifying_criterion" "set_censor_window" "set_era_collapse"})
+    "set_event_limits" "add_qualifying_criterion" "set_censor_window" "set_era_collapse"
+    "set_cohort_expression" "edit_cohort_expression"})
 
 (def jvm-tool-names
   "Exact `:name` of every entry in JVM trexsql.agent.tools/tool-specs."
@@ -88,14 +89,14 @@
       (is (empty? (set/difference jvm-tool-names exposed))
           (str "missing CLJS names: " (set/difference jvm-tool-names exposed))))
     (is (= expected exposed))
-    (is (= 57 (count exposed)))))
+    (is (= 59 (count exposed)))))
 
 (deftest no-duplicate-names
   (let [names (map :name tools/all)]
     (is (= (count names) (count (set names))) "tool names are unique")))
 
 (deftest client-tools-count
-  (is (= 31 (count client/client-tools))))
+  (is (= 33 (count client/client-tools))))
 
 (deftest save-cohort-exposed
   (is (some #(= "save_cohort" (:name %)) tools/all))

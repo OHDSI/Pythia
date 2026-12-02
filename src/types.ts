@@ -155,6 +155,9 @@ export interface ProposalState {
   // call still has to be resolved (see dismissPendingProposals) or the next
   // request carries a tool call with no result and the SDK aborts the session.
   status: 'pending' | 'accepted' | 'rejected' | 'dismissed'
+  // Set when the user accepted but ATLAS refused to apply the change, so a
+  // card can say so instead of "Applied".
+  applyError?: string
   // Parent assistant UIMessage.id, captured when the tool call lands. Used
   // by ChatPanel to render groups when the model issues 2+ tool calls in
   // one turn. Older persisted proposals predate this field — undefined

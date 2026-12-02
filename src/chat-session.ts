@@ -234,6 +234,10 @@ export const CLIENT_SIDE_TOOLS = new Set([
   'use_concept_set',
   'remove_inclusion_rule',
   'remove_entry_event',
+  // A whole Circe definition, for designs the per-part tools cannot express.
+  'set_cohort_expression',
+  // JSON Patch on the open definition: one change without restating the rest.
+  'edit_cohort_expression',
 ])
 
 // Discriminates the `AgentProposal.kind` a client-side tool call would
@@ -291,6 +295,10 @@ export function proposalKind(name: string, args: Record<string, unknown>): strin
       return 'removeInclusionRule'
     case 'remove_entry_event':
       return 'removeEntryEvent'
+    case 'set_cohort_expression':
+      return 'setCohortExpression'
+    case 'edit_cohort_expression':
+      return 'patchCohortExpression'
     case 'update_concept_set':
       return 'updateConceptSet'
     case 'update_feature_analysis':
@@ -465,6 +473,14 @@ function ensureActiveSession(): string {
   return active
 }
 
+// Persisting copies the whole conversation and rewrites it to localStorage.
+// Doing that on every change meant once per streamed chunk, with a deep watch
+// walking every message each time: in a long session (100+ tool calls with
+// large search results) that is megabytes of copying per chunk, growing with
+// the square of the session, and the tab ran out of memory and crashed. So
+// persist at most once per PERSIST_INTERVAL_MS, and flush when the page goes.
+export const PERSIST_INTERVAL_MS = 1000
+
 function attachPersistence(chat: Chat<UIMessage>) {
   const persistAll = () => {
     const id = activeSessionId.value
@@ -480,6 +496,23 @@ function attachPersistence(chat: Chat<UIMessage>) {
       asks: asks.value,
     })
     void saveAttachments(id, chat.messages)
+    const msgs = chat.messages
+    const idx = readIndex()
+    const next: SessionMeta[] = idx.some(s => s.id === id)
+      ? idx.map(s => (s.id === id ? { ...s, title: deriveTitle(msgs), updatedAt: Date.now() } : s))
+      : [...idx, { id, title: deriveTitle(msgs), updatedAt: Date.now() }]
+    writeIndex(next)
+  }
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const flush = () => {
+    if (timer) { clearTimeout(timer); timer = null }
+    persistAll()
+  }
+  // Throttle with a trailing write: during a long stream this still saves
+  // once a second, where a debounce would wait for the stream to stop.
+  const schedulePersist = () => {
+    if (timer) return
+    timer = setTimeout(() => { timer = null; persistAll() }, PERSIST_INTERVAL_MS)
   }
   watch(
     () => chat.messages,
@@ -487,21 +520,22 @@ function attachPersistence(chat: Chat<UIMessage>) {
       // Intercept select_plan_template server-tool output (a message part, not
       // an onToolCall event) and instantiate the gated plan card.
       applyPendingPlanTemplates(msgs)
-      const id = activeSessionId.value
-      if (!id) return
-      persistAll()
-      const idx = readIndex()
-      const next: SessionMeta[] = idx.some(s => s.id === id)
-        ? idx.map(s => (s.id === id ? { ...s, title: deriveTitle(msgs), updatedAt: Date.now() } : s))
-        : [...idx, { id, title: deriveTitle(msgs), updatedAt: Date.now() }]
-      writeIndex(next)
+      if (activeSessionId.value) schedulePersist()
     },
-    { deep: true }
+    // One level is enough: the SDK replaces a changed message with a new
+    // object at its index, and appends new ones.
+    { deep: 1 }
   )
-  watch(proposals, persistAll, { deep: true })
-  watch(activePlan, persistAll, { deep: true })
-  watch(planHistory, persistAll, { deep: true })
-  watch(asks, persistAll, { deep: true })
+  watch(proposals, schedulePersist, { deep: true })
+  watch(activePlan, schedulePersist, { deep: true })
+  watch(planHistory, schedulePersist, { deep: true })
+  watch(asks, schedulePersist, { deep: true })
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', flush)
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flush()
+    })
+  }
 }
 
 function resolveMaxAutoSteps(): number {
@@ -653,6 +687,7 @@ export function resolveProposal(
             'it may belong to someone else. Fix the cause and propose the step again, or tell the user what went wrong.',
         }
       : null
+  if (failedBits) p.applyError = failedBits.error
   const savedBits = failedBits ??
     (decision === 'accepted' && result && result.id != null
       ? {
