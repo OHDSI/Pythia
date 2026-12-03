@@ -839,6 +839,10 @@ function rootEl(): HTMLElement | null {
   return (r as { $el?: HTMLElement }).$el ?? null
 }
 
+// The host's overlay panel stacks above Vuetify's default overlay z-index, so a
+// menu teleported to <body> opens underneath it. Keep menus inside the panel.
+const menuAttachTarget = computed(() => rootEl() ?? false)
+
 function maxW(): number {
   return Math.max(MIN_W, Math.floor(window.innerWidth * 0.9))
 }
@@ -1062,6 +1066,7 @@ onMounted(async () => {
       />
       <v-menu
         location="bottom end"
+        :attach="menuAttachTarget"
         :close-on-content-click="false"
       >
         <template #activator="{ props: act }">
@@ -1069,6 +1074,7 @@ onMounted(async () => {
             v-bind="act"
             :title="t('cohortAgent.history', 'Chat history')"
             icon="mdi-history"
+            data-testid="pythia-history"
             size="small"
             variant="text"
           />

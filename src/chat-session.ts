@@ -51,7 +51,7 @@ export interface LastNavigation {
   toName: string         // route the agent navigated to
   reason?: string
   previous: { name: string; params: Record<string, string | number> } | null
-  at: number             // Date.now() — used by ChatPanel to expire after 5s
+  at: number             // Date.now()
 }
 
 export const lastNavigation = ref<LastNavigation | null>(null)
@@ -1176,6 +1176,7 @@ async function restoreSessionAttachments(id: string): Promise<void> {
 
 export function newChat() {
   clearProposalTimers()
+  lastNavigation.value = null
   appliedPlanTemplateCallIds.clear()
   const id = newSessionId()
   safeWrite(ACTIVE_KEY, id)
@@ -1194,6 +1195,7 @@ export function newChat() {
 export function switchToSession(id: string) {
   if (id === activeSessionId.value) return
   clearProposalTimers()
+  lastNavigation.value = null
   const persisted = readSession(id)
   safeWrite(ACTIVE_KEY, id)
   activeSessionId.value = id
@@ -1241,6 +1243,7 @@ export function continueChat(): void {
 
 export function clearCurrentSession() {
   clearProposalTimers()
+  lastNavigation.value = null
   appliedPlanTemplateCallIds.clear()
   if (chatInstance) chatInstance.messages = []
   proposals.value = {}

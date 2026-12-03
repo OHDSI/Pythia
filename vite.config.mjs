@@ -34,5 +34,7 @@ export default defineConfig({
     environment: 'jsdom',
     globals: false,
     include: ['tests/**/*.spec.ts'],
+    // Vuetify's components import their CSS, which Node cannot load directly.
+    server: { deps: { inline: ['vuetify'] } },
   },
 });

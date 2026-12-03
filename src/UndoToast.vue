@@ -1,31 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed } from 'vue'
 import { dismissLastNavigation, lastNavigation, undoLastNavigation } from './chat-session'
 
-const TIMEOUT_MS = 5000
-
-const now = ref(Date.now())
-let tickHandle: ReturnType<typeof setInterval> | null = null
-
-onMounted(() => {
-  tickHandle = setInterval(() => {
-    now.value = Date.now()
-  }, 250)
-})
-onUnmounted(() => {
-  if (tickHandle !== null) clearInterval(tickHandle)
-})
-
-// Show the toast for EVERY agent navigation. It used to be suppressed unless a
-// previous route had been captured, so the most common case — Pythia opening a
-// fresh cohort from the landing page — moved the user to a different screen
-// with no notification at all. Undo simply isn't offered when there's nowhere
-// to go back to.
-const visible = computed(() => {
-  const ln = lastNavigation.value
-  if (!ln) return false
-  return now.value - ln.at < TIMEOUT_MS
-})
+// Shown for every agent navigation, until the user undoes or dismisses it or
+// the agent navigates again. Undo is offered only when there is a previous
+// route to return to.
+const visible = computed(() => lastNavigation.value !== null)
 
 const canUndo = computed(() => !!lastNavigation.value?.previous)
 
@@ -73,6 +53,9 @@ function onDismiss() {
       v-if="canUndo"
       type="button"
       class="undo-toast__action"
+      aria-label="Undo Pythia navigation"
+      title="Undo Pythia navigation"
+      data-testid="pythia-undo-navigation"
       @click="onUndo"
     >
       Undo
