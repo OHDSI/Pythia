@@ -101,9 +101,7 @@ The plugin jar carries the database engine but not trex's server. WebAPI also
 needs four trex extensions (`pool`, `db`, `trexas`, `migration`), the server
 code trex runs (`/usr/src/core` in the trex image, about 1.9 GB with its
 dependencies), and `git`. All of them must come from the same trex build as the
-jar. The plugin also has to attach trex's database itself, which needs a trexsql
-jar with OHDSI/trex#407; until `TREX_REF` includes it, point `TREX_REF` and
-`TREX_IMAGE` at a build that does.
+jar, which is why the image below starts from `TREX_IMAGE`.
 
 1. Build a WebAPI image that holds those parts, on top of the one this stack
    builds (`docker compose build atlas3-webapi`):
