@@ -107,7 +107,8 @@ jar, which is why the image below starts from `TREX_IMAGE`.
    builds (`docker compose build atlas3-webapi`):
 
    ```dockerfile
-   ARG TREX_IMAGE=ghcr.io/ohdsi/trexsql@sha256:...   # same as TREX_IMAGE in docker-compose.yml
+   # The same TREX_IMAGE as in docker-compose.yml.
+   ARG TREX_IMAGE=ghcr.io/ohdsi/trexsql@sha256:...
    FROM ${TREX_IMAGE} AS trex
    FROM atlas3-webapi:local
    USER root
