@@ -10,7 +10,9 @@ export default defineEval({
     t.succeeded();
     t.calledTool("search_phenotypes", { input: { query: /diabet|t2d/i } });
     // The library has #503 "Type 2 diabetes mellitus" and others: the user chooses.
-    t.calledTool("ask_user", { status: "pending", count: 1 });
+    // A client-side tool gets no server result, so eve settles the call
+    // "interrupted" when the turn ends.
+    t.calledTool("ask_user", { status: "interrupted", count: 1 });
     t.toolOrder(["search_phenotypes", "ask_user"]);
     t.notCalledTool("set_entry_event");
     t.notCalledTool("add_criteria");
