@@ -9,6 +9,8 @@ export default defineEval({
     await t.send("What phenotype should I use for chronic kidney disease?");
     t.succeeded();
     t.calledTool("search_phenotypes", { input: { query: /kidney/i } });
-    t.calledTool("ask_user", { status: "pending", count: 1 });
+    // A client-side tool gets no server result, so eve settles the call
+    // "interrupted" when the turn ends.
+    t.calledTool("ask_user", { status: "interrupted", count: 1 });
   },
 });

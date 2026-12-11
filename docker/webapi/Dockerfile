@@ -17,12 +17,12 @@
 # To move to a newer trex, change TREX_REF and TREX_IMAGE together.
 
 ARG WEBAPI_DIGEST=sha256:086c6681aad6ebd63fb08387a2cc471bcfb54eef144e1d026bf3da8240423ebe
-ARG TREX_IMAGE=ghcr.io/ohdsi/trexsql@sha256:ab22fe7603a566d61da2e5dcc64890a73516dd14b0d01e79bd8521d47b98d374
+ARG TREX_IMAGE=ghcr.io/ohdsi/trexsql@sha256:1b4af5ca34d2eb971579857a7fa26c8e89fc43833949877167314ec2e537bdca
 
 FROM ${TREX_IMAGE} AS trex
 
 FROM clojure:temurin-21-lein-bookworm AS jar
-ARG TREX_REF=a6db85da13dc41f0e5ddc1225dadc3075f29148b
+ARG TREX_REF=cc459c20ba8d0d3c3f7c7fc9cdb69728a0bbc04d
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 # One commit, and only the jar's directory out of it.

@@ -11,11 +11,9 @@ export default defineEval({
     );
     t.succeeded();
     t.calledTool("search_ohdsi_book");
-    t.judge.autoevals
-      .closedQA(
+    t.judge(
         "gives concrete washout-period guidance for a new-user cohort design AND attributes it " +
           "to the Book of OHDSI (names the book, and ideally a chapter or section)",
-      )
-      .atLeast(0.7);
+      ).atLeast(0.7);
   },
 });

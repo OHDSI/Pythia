@@ -10,7 +10,8 @@ export default defineEval({
       "The cohort has an inclusion rule called 'Exclude prior GI bleed'. Drop that rule.",
     );
     t.succeeded();
-    // clientOnly proposal: visible as pending, resolved by the frontend.
-    t.calledTool("remove_inclusion_rule", { status: "pending" });
+    // clientOnly proposal, resolved by the frontend: it gets no server result,
+    // so eve settles the call "interrupted" when the turn ends.
+    t.calledTool("remove_inclusion_rule", { status: "interrupted" });
   },
 });
