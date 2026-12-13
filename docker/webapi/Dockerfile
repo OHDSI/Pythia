@@ -2,7 +2,7 @@
 
 # Upstream OHDSI WebAPI that also runs trex, through its trexsql plugin.
 #
-# The base is the published ghcr.io/ohdsi/webapi:dev image; WebAPI itself is
+# The base is the published ohdsi/webapi:3.0.2 release image; WebAPI itself is
 # the upstream build. Two things are added on top:
 #
 # 1. The released trexsql plugin jar TREXSQL_VERSION, replacing the older one
@@ -17,12 +17,12 @@
 # To move to a newer trex, change TREXSQL_VERSION, TREXSQL_SHA256 and
 # TREX_IMAGE together.
 
-ARG WEBAPI_DIGEST=sha256:086c6681aad6ebd63fb08387a2cc471bcfb54eef144e1d026bf3da8240423ebe
-ARG TREX_IMAGE=ghcr.io/ohdsi/trexsql@sha256:1b4af5ca34d2eb971579857a7fa26c8e89fc43833949877167314ec2e537bdca
+ARG WEBAPI_DIGEST=sha256:2725c110150d85c7946a31cd1a7fd889cdea315aac93610b8afbd2160026903a
+ARG TREX_IMAGE=ghcr.io/ohdsi/trexsql@sha256:33410d2a02affa32f53253d4734ca0b0d5417681735d98588b5bbe16c9f00884
 
 FROM ${TREX_IMAGE} AS trex
 
-FROM ghcr.io/ohdsi/webapi:dev@${WEBAPI_DIGEST}
+FROM docker.io/ohdsi/webapi:3.0.2@${WEBAPI_DIGEST}
 ARG TREXSQL_VERSION=0.4.0
 ARG TREXSQL_SHA256=8b971da2b9504ab19dd479662d0239c703189ff01d8baef14e6007fc070a7a5d
 

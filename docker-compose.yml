@@ -20,7 +20,7 @@ volumes:
 services:
   # One-shot: generates ./secrets/{root,derived}.env (trex crypto/JWT keys).
   trex-init:
-    image: ${TREX_IMAGE:-ghcr.io/ohdsi/trexsql@sha256:1b4af5ca34d2eb971579857a7fa26c8e89fc43833949877167314ec2e537bdca}
+    image: ${TREX_IMAGE:-ghcr.io/ohdsi/trexsql@sha256:33410d2a02affa32f53253d4734ca0b0d5417681735d98588b5bbe16c9f00884}
     entrypoint: /usr/local/bin/trex-init
     environment:
       TREX_SECRETS_DIR: /shared
@@ -33,7 +33,7 @@ services:
   # the empty SWARM_CONFIG keeps it from starting trex's server meanwhile (it
   # logs a harmless parse warning).
   trex-migrate:
-    image: ${TREX_IMAGE:-ghcr.io/ohdsi/trexsql@sha256:1b4af5ca34d2eb971579857a7fa26c8e89fc43833949877167314ec2e537bdca}
+    image: ${TREX_IMAGE:-ghcr.io/ohdsi/trexsql@sha256:33410d2a02affa32f53253d4734ca0b0d5417681735d98588b5bbe16c9f00884}
     depends_on:
       trex-init:
         condition: service_completed_successfully
@@ -112,12 +112,12 @@ services:
       context: ./docker/webapi
       dockerfile: Dockerfile
       args:
-        WEBAPI_DIGEST: ${WEBAPI_DIGEST:-sha256:086c6681aad6ebd63fb08387a2cc471bcfb54eef144e1d026bf3da8240423ebe}
+        WEBAPI_DIGEST: ${WEBAPI_DIGEST:-sha256:2725c110150d85c7946a31cd1a7fd889cdea315aac93610b8afbd2160026903a}
         # The released trexsql plugin jar, and the trex image whose extensions
         # and server code run beside it; both built on the same libtrexsql.
         TREXSQL_VERSION: ${TREXSQL_VERSION:-0.4.0}
         TREXSQL_SHA256: ${TREXSQL_SHA256:-8b971da2b9504ab19dd479662d0239c703189ff01d8baef14e6007fc070a7a5d}
-        TREX_IMAGE: ${TREX_IMAGE:-ghcr.io/ohdsi/trexsql@sha256:1b4af5ca34d2eb971579857a7fa26c8e89fc43833949877167314ec2e537bdca}
+        TREX_IMAGE: ${TREX_IMAGE:-ghcr.io/ohdsi/trexsql@sha256:33410d2a02affa32f53253d4734ca0b0d5417681735d98588b5bbe16c9f00884}
     # The plugin jar carries x86-64 native libraries only.
     platform: linux/amd64
     ports:
@@ -195,7 +195,7 @@ services:
           "trex":{
             "gossip_addr":"127.0.0.1:4200","data_node":true,
             "extensions":[
-              {"name":"trexas","config":{"host":"127.0.0.1","port":8001,"main_service_path":"/usr/src/core/server","event_worker_path":"/usr/src/core/event","max_parallelism":64,"global_max_parallelism":128}}
+              {"name":"trexas","config":{"host":"127.0.0.1","port":8001,"main_service_path":"/usr/src/core/server/index.eszip","event_worker_path":"/usr/src/core/event/index.eszip","max_parallelism":64,"global_max_parallelism":128}}
             ]}
         }}
       # Every extension, and the few the plugin loads itself (Dockerfile).
@@ -294,7 +294,7 @@ services:
     # third_party/Atlas3 and shadows the pinned image locally; plain `up -d`
     # pulls the pin. Bump ATLAS_IMAGE (or the default) once a change is merged
     # and published.
-    image: ${ATLAS_IMAGE:-ghcr.io/ohdsi/atlas3:sha-f9385fa}
+    image: ${ATLAS_IMAGE:-ghcr.io/ohdsi/atlas3:sha-394e682}
     # OHDSI publishes atlas3 for linux/amd64 only (every tag, not just this
     # pin), so on an arm64 host the pull fails outright with "no matching
     # manifest for linux/arm64/v8" rather than falling back. Ask for amd64
