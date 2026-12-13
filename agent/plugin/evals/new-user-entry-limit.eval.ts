@@ -11,6 +11,8 @@ export default defineEval({
         "qualifying ibuprofen exposure. Set that now — no plan, and do not ask me anything else.",
     );
     t.succeeded();
-    t.calledTool("set_event_limits", { status: "pending" });
+    // A client-side tool gets no server result, so eve settles the call
+    // "interrupted" when the turn ends.
+    t.calledTool("set_event_limits", { status: "interrupted" });
   },
 });

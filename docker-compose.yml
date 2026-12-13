@@ -20,7 +20,7 @@ volumes:
 services:
   # One-shot: generates ./secrets/{root,derived}.env (trex crypto/JWT keys).
   trex-init:
-    image: ${TREX_IMAGE:-ghcr.io/ohdsi/trexsql@sha256:ab22fe7603a566d61da2e5dcc64890a73516dd14b0d01e79bd8521d47b98d374}
+    image: ${TREX_IMAGE:-ghcr.io/ohdsi/trexsql@sha256:1b4af5ca34d2eb971579857a7fa26c8e89fc43833949877167314ec2e537bdca}
     entrypoint: /usr/local/bin/trex-init
     environment:
       TREX_SECRETS_DIR: /shared
@@ -33,7 +33,7 @@ services:
   # the empty SWARM_CONFIG keeps it from starting trex's server meanwhile (it
   # logs a harmless parse warning).
   trex-migrate:
-    image: ${TREX_IMAGE:-ghcr.io/ohdsi/trexsql@sha256:ab22fe7603a566d61da2e5dcc64890a73516dd14b0d01e79bd8521d47b98d374}
+    image: ${TREX_IMAGE:-ghcr.io/ohdsi/trexsql@sha256:1b4af5ca34d2eb971579857a7fa26c8e89fc43833949877167314ec2e537bdca}
     depends_on:
       trex-init:
         condition: service_completed_successfully
@@ -117,7 +117,7 @@ services:
         # and server code run beside it; both built on the same libtrexsql.
         TREXSQL_VERSION: ${TREXSQL_VERSION:-0.4.0}
         TREXSQL_SHA256: ${TREXSQL_SHA256:-8b971da2b9504ab19dd479662d0239c703189ff01d8baef14e6007fc070a7a5d}
-        TREX_IMAGE: ${TREX_IMAGE:-ghcr.io/ohdsi/trexsql@sha256:ab22fe7603a566d61da2e5dcc64890a73516dd14b0d01e79bd8521d47b98d374}
+        TREX_IMAGE: ${TREX_IMAGE:-ghcr.io/ohdsi/trexsql@sha256:1b4af5ca34d2eb971579857a7fa26c8e89fc43833949877167314ec2e537bdca}
     # The plugin jar carries x86-64 native libraries only.
     platform: linux/amd64
     ports:

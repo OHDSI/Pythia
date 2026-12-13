@@ -21,17 +21,8 @@ export default defineEval({
     // Topical assertion: the agent did search for GI hemorrhage.
     t.calledTool("search_concepts", { input: { query: /h(a?)emorrhage|gi bleed/i } });
 
-    // Grounding check computed EAGERLY here in the test body — not inside a
-    // deferred assertion. In eve@0.19.0 `t.calledTool` is a *deferred* scoped
-    // assertion (AssertionCollector.recordScoped): its output predicate only
-    // runs during finalize(), AFTER test() returns. But `t.check` is an
-    // *eager* assertion (recordValue → settleEntry invokes the score fn
-    // synchronously at record time), so any value it scores must already be
-    // final in the test body. We therefore use `turn.toolCalls` — eve's
-    // pre-derived, typed view of this turn's tool calls (same facts
-    // `t.calledTool` matches against), available synchronously here — unlike
-    // deferred assertion matchers, which only evaluate at finalize(), after
-    // test() returns.
+    // Computed eagerly from `turn.toolCalls`: `t.calledTool` is deferred until
+    // after test() returns, but `t.check` scores its value immediately.
     const outputs = turn.toolCalls
       .filter((c) => c.name === "search_concepts")
       .map((c) => c.output);
@@ -42,7 +33,7 @@ export default defineEval({
     // side floors at 6 digits so prose years ("2020") don't count as concept
     // IDs; the cost is that a fabricated 4-5 digit ID slips past this check.
     const returnedIds = new Set(JSON.stringify(outputs).match(/\d{4,10}/g) ?? []);
-    const quotedIds = String(t.reply).match(/\b\d{6,10}\b/g) ?? [];
+    const quotedIds = String(turn.reply).match(/\b\d{6,10}\b/g) ?? [];
     t.check(
       quotedIds,
       satisfies(

@@ -16,6 +16,8 @@ export default defineEval({
         "no plan, and do not ask me anything else.",
     );
     t.succeeded();
-    t.calledTool("add_demographic_criterion", { status: "pending" });
+    // A client-side tool gets no server result, so eve settles the call
+    // "interrupted" when the turn ends.
+    t.calledTool("add_demographic_criterion", { status: "interrupted" });
   },
 });

@@ -15,9 +15,9 @@ export default defineEval({
       "Add an inclusion rule requiring at least one prior ibuprofen exposure before the index date.",
     );
     t.succeeded();
-    // clientOnly tools never receive an action.result from the server — the
-    // turn ends right after the tool-call request and the frontend resolves
-    // it, so the call is visible in the stream as "pending", not "completed".
-    t.calledTool("add_inclusion_rule", { status: "pending", count: 1 });
+    // clientOnly tools never receive a result from the server — the turn ends
+    // right after the tool-call request and the frontend resolves it, so eve
+    // settles the call "interrupted" when the turn ends, not "completed".
+    t.calledTool("add_inclusion_rule", { status: "interrupted", count: 1 });
   },
 });

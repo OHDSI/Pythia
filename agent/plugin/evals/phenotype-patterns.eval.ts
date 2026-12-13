@@ -12,6 +12,6 @@ export default defineEval({
     );
     t.succeeded();
     t.calledTool("phenotype_patterns", { input: { condition: /diabet/i } });
-    t.noFailedActions();
+    t.noFailedCalls();
   },
 });
