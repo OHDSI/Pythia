@@ -1,35 +1,19 @@
-# Atlas3 frontend + OHDSI WebAPI, with trex beside it for the Pythia agent.
+# Atlas3 frontend + OHDSI WebAPI, with trex inside WebAPI for the Pythia agent.
 #
 #   cp .env.example .env   # then edit AWS_BEARER_TOKEN_BEDROCK
 #   docker compose up -d
 # UI:   https://localhost/atlas/
 #
 #
-# WebAPI is the upstream image plus the trexsql plugin jar. trex runs as its own
-# container and publishes nothing: the browser only ever talks to WebAPI, which
-# forwards /WebAPI/trex/* to trex as the logged-in WebAPI user.
+# WebAPI is the upstream image plus the trexsql plugin jar, and that plugin
+# starts trex inside the WebAPI process. trex listens only on WebAPI's own
+# localhost: the browser only ever talks to WebAPI, which forwards
+# /WebAPI/trex/* to trex as the logged-in WebAPI user.
 name: atlas3-trex
-
-# Single trex node: data_node (Local DuckDB pool) + trexas (the agent runtime).
-# max_parallelism: each open Pythia chat holds a runtime worker for its whole
-# turn, and the runtime default of 4 workers per function made a fifth user wait
-# until a turn ended or the 5-minute proxy timeout hit.
-x-swarm-config: &swarm-config
-  SWARM_CONFIG: >-
-    {"cluster_id":"local","nodes":{
-      "trex":{
-        "gossip_addr":"trex:4200","data_node":true,
-        "extensions":[
-          {"name":"flight","config":{"host":"0.0.0.0","port":50051}},
-          {"name":"trexas","config":{"host":"0.0.0.0","port":8001,"main_service_path":"/usr/src/core/server","event_worker_path":"/usr/src/core/event","max_parallelism":64,"global_max_parallelism":128}}
-        ]}
-    }}
 
 volumes:
   trex-pgdata:
   atlas3-postgres-data:
-  trex-claude-config:
-  trex-gh-config:
   atlas3-caddy-data:
   atlas3-webapi-data:
 
@@ -42,6 +26,32 @@ services:
       TREX_SECRETS_DIR: /shared
     volumes:
       - ./secrets:/shared
+    restart: "no"
+
+  # One-shot: creates and updates trex's tables before WebAPI starts trex.
+  # --check loads the extensions, runs the migrations in SCHEMA_DIR and exits;
+  # the empty SWARM_CONFIG keeps it from starting trex's server meanwhile (it
+  # logs a harmless parse warning).
+  trex-migrate:
+    image: ${TREX_IMAGE:-ghcr.io/ohdsi/trexsql@sha256:1b4af5ca34d2eb971579857a7fa26c8e89fc43833949877167314ec2e537bdca}
+    depends_on:
+      trex-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    entrypoint:
+      - /bin/sh
+      - -c
+      - set -a; for f in /shared/root.env /shared/derived.env; do [ -f "$$f" ] && . "$$f"; done; set +a; exec /usr/src/entrypoint.sh "$$@"
+      - trex
+    command: ["--check"]
+    volumes:
+      - ./secrets:/shared:ro
+    environment:
+      SWARM_CONFIG: ""
+      WEBAPI_NATIVE_ENABLED: "false"
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-mypass}@postgres:5432/testdb
+      SCHEMA_DIR: /usr/src/core/schema
     restart: "no"
 
   # trex's own metadata DB.
@@ -91,8 +101,11 @@ services:
       retries: 10
 
   # OHDSI WebAPI: the upstream JVM image with the trexsql plugin jar swapped in
-  # (docker/webapi/Dockerfile, which builds the jar). The plugin gives WebAPI the query cache behind
-  # the live cohort preview, and the proxy to trex under /WebAPI/trex/*.
+  # and trex's extensions and server code added (docker/webapi/Dockerfile). The
+  # plugin gives WebAPI the query cache behind the live cohort preview, starts
+  # trex (and with it the Pythia agent) inside WebAPI, and proxies to it under
+  # /WebAPI/trex/*. WebAPI and Pythia therefore restart together: changing the
+  # model means `docker compose up -d atlas3-webapi`.
   atlas3-webapi:
     image: atlas3-webapi:local
     build:
@@ -100,9 +113,10 @@ services:
       dockerfile: Dockerfile
       args:
         WEBAPI_DIGEST: ${WEBAPI_DIGEST:-sha256:086c6681aad6ebd63fb08387a2cc471bcfb54eef144e1d026bf3da8240423ebe}
-        # The plugin jar is built from this trex commit, with the native engine
-        # taken from the trex image, so the two move together.
-        TREX_REF: ${TREX_REF:-cc459c20ba8d0d3c3f7c7fc9cdb69728a0bbc04d}
+        # The released trexsql plugin jar, and the trex image whose extensions
+        # and server code run beside it; both built on the same libtrexsql.
+        TREXSQL_VERSION: ${TREXSQL_VERSION:-0.4.0}
+        TREXSQL_SHA256: ${TREXSQL_SHA256:-8b971da2b9504ab19dd479662d0239c703189ff01d8baef14e6007fc070a7a5d}
         TREX_IMAGE: ${TREX_IMAGE:-ghcr.io/ohdsi/trexsql@sha256:1b4af5ca34d2eb971579857a7fa26c8e89fc43833949877167314ec2e537bdca}
     # The plugin jar carries x86-64 native libraries only.
     platform: linux/amd64
@@ -111,8 +125,16 @@ services:
     depends_on:
       atlas3-postgres:
         condition: service_healthy
-      postgres:
-        condition: service_healthy
+      trex-migrate:
+        condition: service_completed_successfully
+    # Model provider credentials (ANTHROPIC_API_KEY, AZURE_*, ANTHROPIC_FOUNDRY_*,
+    # GOOGLE_VERTEX_*, AWS_*) reach trex from ./.env; see the README's "Choosing
+    # the model". trex's keys in ./secrets are read at start by trex-env (see
+    # docker/webapi/trex-env.sh), since on a fresh checkout they do not exist yet
+    # when compose reads env_file.
+    env_file:
+      - path: ./.env
+        required: false
     environment:
       DATASOURCE_DRIVERCLASSNAME: org.postgresql.Driver
       DATASOURCE_URL: jdbc:postgresql://atlas3-postgres:5432/postgres?currentSchema=webapi
@@ -161,77 +183,45 @@ services:
       # The plugin's engine needs only what ships in the jar; without this it
       # tries to download the full extension set from GitHub on every start.
       TREX_EXTENSIONS: none
-      # --- trex beside WebAPI ---
-      # Where the plugin forwards /WebAPI/trex/* (and finds the Pythia agent).
-      TREX_UPSTREAM_BASE: http://trex:8001
-      # Check a WebAPI permission (trex:pythia) and tell trex which WebAPI user
-      # is calling, instead of forwarding everyone as trex's service role.
-      TREX_WEBAPI_AUTH: "true"
-      # trex's metadata database; the plugin reads trex's service key from it.
-      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-mypass}@postgres:5432/testdb
-    volumes:
-      - atlas3-webapi-data:/data
-    healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8080/WebAPI/info || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 30
-      start_period: 60s
-
-  # trex: runs the Pythia agent. Not published on the host; reachable only from
-  # WebAPI on this network, and it still demands its service key, which only
-  # WebAPI holds.
-  trex:
-    image: ${TREX_IMAGE:-ghcr.io/ohdsi/trexsql@sha256:1b4af5ca34d2eb971579857a7fa26c8e89fc43833949877167314ec2e537bdca}
-    depends_on:
-      trex-init:
-        condition: service_completed_successfully
-      postgres:
-        condition: service_healthy
-    env_file:
-      - path: ./secrets/root.env
-        required: false
-      - path: ./secrets/derived.env
-        required: false
-      - path: ./.env
-        required: false
-    # Compose reads env_file when it loads the project, before trex-init has
-    # written ./secrets, so on a fresh checkout the env_file entries above are
-    # empty and trex refuses to start without TREX_ROOT_KEY. Load the files the
-    # init step just wrote at container start instead.
-    entrypoint:
-      - /bin/sh
-      - -c
-      - set -a; for f in /shared/root.env /shared/derived.env; do [ -f "$$f" ] && . "$$f"; done; set +a; exec /usr/src/entrypoint.sh "$$@"
-      - trex
-    volumes:
-      - ./secrets:/shared:ro
-      - trex-claude-config:/home/node/.claude
-      - trex-gh-config:/home/node/.config/gh
-      # Pythia agent (ClojureScript) as a mounted Deno function.
-      # Served at /plugins/ohdsi/pythia/* on :8001 (@ohdsi is a trusted
-      # plugin scope since trex #141). See agent/README.md.
-      - ./agent/plugin:/usr/src/plugins-dev/pythia:ro
-    environment:
-      <<: *swarm-config
+      # --- trex inside WebAPI ---
+      # SWARM_CONFIG is what makes the plugin start trex. One node: data_node
+      # (local DuckDB pool) + trexas (the agent runtime), on localhost only.
+      # max_parallelism: each open Pythia chat holds a runtime worker for its
+      # whole turn, and the runtime default of 4 workers per function made a
+      # fifth user wait until a turn ended or the 5-minute proxy timeout hit.
       SWARM_NODE: trex
-      # WebAPI is its own container now; trex must not start one of its own.
-      WEBAPI_NATIVE_ENABLED: "false"
-      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-mypass}@postgres:5432/testdb
+      SWARM_CONFIG: >-
+        {"cluster_id":"local","nodes":{
+          "trex":{
+            "gossip_addr":"127.0.0.1:4200","data_node":true,
+            "extensions":[
+              {"name":"trexas","config":{"host":"127.0.0.1","port":8001,"main_service_path":"/usr/src/core/server","event_worker_path":"/usr/src/core/event","max_parallelism":64,"global_max_parallelism":128}}
+            ]}
+        }}
+      # Every extension, and the few the plugin loads itself (Dockerfile).
+      EXTENSION_DIR: /opt/trex/extensions
+      TREX_EXTENSIONS_PATH: /opt/trex/ext-tree
       SCHEMA_DIR: /usr/src/core/schema
       PLUGINS_PATH: /usr/src/plugins
       PLUGINS_DEV_PATH: /usr/src/plugins-dev
       BASE_PATH: /trex
       BETTER_AUTH_URL: http://localhost:8001/trex
-      # The agent's tools call WebAPI; it is no longer on localhost.
-      BAO_AGENT_WEBAPI_URL: http://atlas3-webapi:8080/WebAPI
+      # This is WebAPI; trex must not start one of its own.
+      WEBAPI_NATIVE_ENABLED: "false"
+      # Where the plugin forwards /WebAPI/trex/* (and finds the Pythia agent).
+      TREX_UPSTREAM_BASE: http://127.0.0.1:8001
+      # Check a WebAPI permission (trex:pythia) and tell trex which WebAPI user
+      # is calling, instead of forwarding everyone as trex's service role.
+      TREX_WEBAPI_AUTH: "true"
+      # trex's metadata database: attached by the plugin, which also reads
+      # trex's service key from it.
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-mypass}@postgres:5432/testdb
+      # The agent's tools call WebAPI, which is this process.
+      BAO_AGENT_WEBAPI_URL: http://127.0.0.1:8080/WebAPI
       # true = never send individual patients' records (profiles, cohort
       # samples) to the model provider; aggregate results still flow.
       PYTHIA_BLOCK_PATIENT_DATA: ${PYTHIA_BLOCK_PATIENT_DATA:-false}
       # --- Pythia / trex agents runtime ---
-      # Provider credentials (ANTHROPIC_API_KEY, AZURE_*, ANTHROPIC_FOUNDRY_*,
-      # GOOGLE_VERTEX_*, AWS_*) reach trex from ./.env via env_file above; see the
-      # README's "Choosing the model".
       AWS_REGION: ${AWS_REGION:-us-east-1}
       # BAO_AGENT_MODEL kept as the operator-facing var name; TREX_AGENTS_DEFAULT_MODEL
       # is what the trex agents runtime actually reads. BAO_AGENT_MODEL_SPEC lets an
@@ -251,10 +241,15 @@ services:
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://bedrock-mantle.${AWS_REGION:-us-east-1}.api.aws/openai/v1}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-${AWS_BEARER_TOKEN_BEDROCK:-}}
       # AWS_BEARER_TOKEN_BEDROCK comes from ./.env via env_file above.
+    volumes:
+      - atlas3-webapi-data:/data
+      - ./secrets:/shared:ro
+      # Pythia agent (ClojureScript) as a mounted Deno function, served at
+      # /plugins/ohdsi/pythia/* by trex (@ohdsi is a trusted plugin scope since
+      # trex #141). See agent/README.md.
+      - ./agent/plugin:/usr/src/plugins-dev/pythia:ro
     healthcheck:
-      test:
-        - CMD-SHELL
-        - 'node -e "fetch(''http://localhost:8001/trex/api/ready'').then(r => { if (r.status !== 200) throw new Error(r.status) })"'
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/WebAPI/info || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 30

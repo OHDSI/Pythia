@@ -73,18 +73,18 @@ the assistant.
 
 ## What is running
 
-`docker compose up` starts five containers:
+`docker compose up` starts four containers:
 
 | | |
 |---|---|
 | ATLAS | the OHDSI cohort builder, with the Pythia panel added, served over HTTPS |
-| WebAPI | the standard OHDSI WebAPI, with the trexsql plugin added for live patient counts |
-| trex | runs Pythia |
+| WebAPI | the standard OHDSI WebAPI, with the trexsql plugin added for live patient counts; the plugin also runs trex, which runs Pythia |
 | Eunomia database | ATLAS metadata and the demo patient data |
 | trex database | trex's own storage |
 
 WebAPI is available at <http://localhost:8080/WebAPI> if you want to reach it
-directly. trex is not: it has no port of its own. ATLAS and anything else
+directly. trex is not: it runs inside WebAPI and listens only on WebAPI's own
+`localhost`. ATLAS and anything else
 reaches it through WebAPI, under `/WebAPI/trex/`, with a WebAPI sign-in, and
 trex then acts as that WebAPI user. Everyone who can sign in can use Pythia;
 the rest of trex is for WebAPI administrators. Those rights are the WebAPI
@@ -128,16 +128,17 @@ Google Cloud. Put the settings for the route you use in `.env`:
 `GOOGLE_VERTEX_CREDENTIALS` is the service-account key JSON on one line. The
 `bedrock-openai`, `azure`, `azure-anthropic` and `vertex*` routes and AWS access
 keys need a trex build that includes them (OHDSI/trex#359); until the pinned
-image does, point `TREX_IMAGE` at such a build. Restart trex after
-changing any of these: `docker compose up -d trex`.
+image does, point `TREX_IMAGE` at such a build. Restart WebAPI,
+which runs trex, after changing any of these: `docker compose up -d atlas3-webapi`.
 
 ### Choosing versions
 
 ATLAS, WebAPI and trex run at versions pinned in `docker-compose.yml`, so the
 stack behaves the same on every machine. `ATLAS_IMAGE` and `TREX_IMAGE` point it
-at a different build if you need one. WebAPI is the upstream image at
-`WEBAPI_DIGEST` with the trexsql plugin built from the trex commit `TREX_REF`;
-`docker/webapi/Dockerfile` describes both. Because of that build, the first
+at a different build if you need one. WebAPI is the published upstream image at
+`WEBAPI_DIGEST` with the released trexsql plugin `TREXSQL_VERSION`, and with
+trex's extensions and server code taken from `TREX_IMAGE`;
+`docker/webapi/Dockerfile` describes all three. Because of that build, the first
 `docker compose up` takes a few minutes longer than later ones.
 
 ## Stopping and starting again
@@ -155,8 +156,8 @@ in a Docker volume, so it survives a restart and is removed by `down -v`.
 ## If something is not right
 
 **Pythia does not answer.** Its key is missing or rejected. Check
-`AWS_BEARER_TOKEN_BEDROCK` in `.env`, then `docker compose up -d trex` to pick
-up the change.
+`AWS_BEARER_TOKEN_BEDROCK` in `.env`, then `docker compose up -d atlas3-webapi`
+to pick up the change.
 
 **ATLAS loads but has no data sources.** The demo database is still loading on
 first start. `docker compose logs -f atlas3-webapi atlas3-db-init` shows when it

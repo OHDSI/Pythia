@@ -62,7 +62,7 @@ AGENT_URL="$WEBAPI_URL/trex/pythia"
 code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Authorization: Bearer $BEARER" "$AGENT_URL/eve/v1/health" || true)"
 if [ "$code" != "200" ]; then
   echo "$AGENT_URL/eve/v1/health answered $code for a signed-in user" >&2
-  echo "401/403: the WebAPI login lacks the trex:pythia permission; 502: trex is not up yet (docker compose logs trex)" >&2
+  echo "401/403: the WebAPI login lacks the trex:pythia permission; 502: trex is not up yet (docker compose logs atlas3-webapi)" >&2
   exit 1
 fi
 
