@@ -58,17 +58,17 @@ jobs:
       - name: Wait for the agent
         if: steps.gate.outputs.skip != 'true'
         run: |
-          # trex publishes no port; the agent is reached through WebAPI, which
-          # answers 401 for an anonymous caller once the route is alive and 502
-          # while trex is still starting behind it.
+          # trex runs inside WebAPI on its localhost only; the agent is reached
+          # through WebAPI, which answers 401 for an anonymous caller once the
+          # route is alive and 502 while trex is still starting behind it.
           for _ in $(seq 1 60); do
             code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://localhost:8080/WebAPI/trex/pythia/eve/v1/health || true)
-            ready=$(docker compose exec -T trex node -e "fetch('http://localhost:8001/trex/api/ready').then(r => process.stdout.write(String(r.status)))" 2>/dev/null || true)
+            ready=$(docker compose exec -T atlas3-webapi curl -s -o /dev/null -w '%{http_code}' http://localhost:8001/trex/api/ready 2>/dev/null || true)
             if [ "$code" = "401" ] && [ "$ready" = "200" ]; then exit 0; fi
             sleep 5
           done
           echo "agent never became ready (WebAPI route: $code, trex: $ready)" >&2
-          docker compose logs --tail 100 atlas3-webapi trex
+          docker compose logs --tail 100 atlas3-webapi
           exit 1
 
       - uses: actions/setup-node@v4
@@ -150,7 +150,7 @@ jobs:
             sleep 5
           done
           echo "WebAPI never became ready" >&2
-          docker compose logs --tail 100 trex
+          docker compose logs --tail 100 atlas3-webapi
           exit 1
 
       - name: Install Chromium
