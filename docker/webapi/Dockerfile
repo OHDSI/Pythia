@@ -1,45 +1,35 @@
 # syntax=docker/dockerfile:1.7
 
-# Upstream OHDSI WebAPI with the trexsql plugin jar built from a pinned trex
-# commit.
+# Upstream OHDSI WebAPI that also runs trex, through its trexsql plugin.
 #
-# The ghcr.io/ohdsi/webapi:dev image bakes a trexsql jar into
-# /opt/webapi/plugins/trexsql.jar. This replaces it, and changes nothing else:
-# WebAPI itself is the upstream build.
+# The base is the published ghcr.io/ohdsi/webapi:dev image; WebAPI itself is
+# the upstream build. Two things are added on top:
 #
-# The jar is built here rather than downloaded because trex publishes it only
-# on a release tag, and the WebAPI auth for trex this stack needs is newer than
-# the last one. It is built the way trex's release workflow builds it, except
-# that the native engine and circe.trex come out of the trexsql image instead
-# of being compiled: that image is built from the same commit, so the three
-# match each other and the jar.
+# 1. The released trexsql plugin jar TREXSQL_VERSION, replacing the older one
+#    the image bakes into /opt/webapi/plugins/trexsql.jar. trex can run inside
+#    WebAPI from 0.4.0 on (OHDSI/trex#407).
 #
-# To move to a newer trex, change TREX_REF and TREX_IMAGE together.
+# 2. The parts of trex the plugin starts when SWARM_CONFIG is set: the pool, db,
+#    trexas and migration extensions, and the server code trexas runs
+#    (/usr/src/core with its dependencies), from the trexsql image TREX_IMAGE.
+#    Its extensions must be built for the same libtrexsql as the jar's engine.
+#
+# To move to a newer trex, change TREXSQL_VERSION, TREXSQL_SHA256 and
+# TREX_IMAGE together.
 
 ARG WEBAPI_DIGEST=sha256:086c6681aad6ebd63fb08387a2cc471bcfb54eef144e1d026bf3da8240423ebe
 ARG TREX_IMAGE=ghcr.io/ohdsi/trexsql@sha256:ab22fe7603a566d61da2e5dcc64890a73516dd14b0d01e79bd8521d47b98d374
 
 FROM ${TREX_IMAGE} AS trex
 
-FROM clojure:temurin-21-lein-bookworm AS jar
-ARG TREX_REF=a6db85da13dc41f0e5ddc1225dadc3075f29148b
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
-WORKDIR /src
-# One commit, and only the jar's directory out of it.
-RUN git init -q . \
- && git remote add origin https://github.com/OHDSI/trex.git \
- && git sparse-checkout set plugins/bao/java \
- && git fetch -q --depth 1 origin "${TREX_REF}" \
- && git checkout -q FETCH_HEAD
-WORKDIR /src/plugins/bao/java
-COPY --from=trex /usr/lib/libtrexsql.so /usr/lib/libtrexsql_engine.so resources/linux-x86-64/
-COPY --from=trex /usr/lib/trexsql/extensions/circe.trex resources/extensions/circe.trex
-RUN lein uberjar && cp "$(ls target/trexsql-*-standalone.jar | head -1)" /trexsql.jar
-
 FROM ghcr.io/ohdsi/webapi:dev@${WEBAPI_DIGEST}
+ARG TREXSQL_VERSION=0.4.0
+ARG TREXSQL_SHA256=8b971da2b9504ab19dd479662d0239c703189ff01d8baef14e6007fc070a7a5d
 
 USER root
-COPY --from=jar --chmod=644 /trexsql.jar /opt/webapi/plugins/trexsql.jar
+ADD --chmod=644 --checksum=sha256:${TREXSQL_SHA256} \
+    https://github.com/OHDSI/trex/releases/download/v${TREXSQL_VERSION}/trexsql-${TREXSQL_VERSION}.jar \
+    /opt/webapi/plugins/trexsql.jar
 RUN set -eux; \
     unzip -p /opt/webapi/plugins/trexsql.jar META-INF/MANIFEST.MF > /tmp/trexsql.manifest; \
     grep -E '^Main-Class:[[:space:]]*trexsql\.core[[:space:]]*$' /tmp/trexsql.manifest > /dev/null; \
@@ -52,4 +42,37 @@ RUN set -eux; \
     unzip -q -o /opt/webapi/plugins/trexsql.jar 'linux-x86-64/*' -d /opt/webapi/plugins; \
     chmod -R a+rX /opt/webapi/plugins/linux-x86-64; \
     mkdir -p /data && chown 101:0 /data
-USER 101
+
+# --- trex, started by the plugin inside the WebAPI process ---
+# Every extension, one <name>.trex each; EXTENSION_DIR points here.
+COPY --from=trex /usr/lib/trexsql/extensions/ /opt/trex/extensions/
+# trex's server code and what it imports.
+COPY --from=trex /usr/src/core/ /usr/src/core/
+COPY --from=trex /usr/src/node_modules/ /usr/src/node_modules/
+COPY --from=trex /usr/src/functions/ /usr/src/functions/
+COPY --from=trex /usr/src/plugins/ /usr/src/plugins/
+COPY --from=trex /usr/src/vendor/ /usr/src/vendor/
+COPY --from=trex /usr/src/package.json /usr/src/deno.json /usr/src/
+COPY --chmod=755 trex-env.sh /usr/local/bin/trex-env
+RUN set -eux; \
+    # The plugin loads <name>/<name>.trex from TREX_EXTENSIONS_PATH, only the
+    # ones trex needs to start, and writes into that folder.
+    for n in pool db trexas migration; do \
+      mkdir -p /opt/trex/ext-tree/$n; \
+      ln -s /opt/trex/extensions/$n.trex /opt/trex/ext-tree/$n/$n.trex; \
+    done; \
+    chown -R 101:0 /opt/trex/ext-tree; \
+    # trex needs git at run time.
+    apt-get update; \
+    apt-get install -y --no-install-recommends git; \
+    rm -rf /var/lib/apt/lists/*; \
+    # Where the Pythia agent is mounted.
+    mkdir -p /usr/src/plugins-dev && chown 101:0 /usr/src/plugins-dev; \
+    # trex looks for its server code under <working directory>/core.
+    ln -s /usr/src/core /var/lib/ohdsi/webapi/core
+
+# Starts as root only to read trex's keys; trex-env then drops to the base
+# image's uid 101 and runs the base image's own entrypoint (Temurin's CA
+# certificate import). Setting ENTRYPOINT drops the inherited CMD: repeat it.
+ENTRYPOINT ["/usr/local/bin/trex-env"]
+CMD ["sh", "-c", "exec java ${DEFAULT_JAVA_OPTS} ${JAVA_OPTS} -Dloader.path=/opt/webapi/plugins --add-opens java.naming/com.sun.jndi.ldap=ALL-UNNAMED -jar WebAPI.jar"]

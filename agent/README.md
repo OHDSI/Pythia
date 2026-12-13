@@ -154,10 +154,10 @@ starts one Deno worker per agent with `TREX_AGENT_DIR` set to
 `pythia.resources/candidate-paths` prepends `$TREX_AGENT_DIR/resources/<rel>`.
 
 In this repo's dev stack (`docker-compose.yml`), `agent/plugin` is bind-mounted
-read-only into the trex container's plugins-dev path and served at
-`/plugins/ohdsi/pythia/*` on trex's port 8001. That port is not published on
-the host: WebAPI runs in its own container and is the only way in, at
-`/WebAPI/trex/pythia/*`.
+read-only into the WebAPI container's plugins-dev path and served at
+`/plugins/ohdsi/pythia/*` on trex's port 8001. trex runs inside WebAPI, started
+by its trexsql plugin, and that port listens only on the container's
+`localhost`: WebAPI is the only way in, at `/WebAPI/trex/pythia/*`.
 
 ## Environment variables
 
