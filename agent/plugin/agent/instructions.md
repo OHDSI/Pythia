@@ -180,11 +180,15 @@ chose:
 
 - **A criterion you leave out.** If the user named an exclusion, a washout or a
   threshold, it belongs in the definition — or say you dropped it and why.
-- **Entry event limit.** The default takes every qualifying event per person; a
-  new-user design wants the FIRST. Also call set_entry_event with
-  `firstOccurrence: true`: without it the entry is the first exposure inside the
-  observation window, so someone who started the drug years earlier still
-  enters as a "new" user.
+- **Event limits.** A new cohort starts with all three limits at FIRST: one row
+  per person, at their earliest event. That suits a new-user or incident
+  design. For every occurrence, episodes, or a washout between events, call
+  set_event_limits with `entryEvents`, `qualifyingEvents` and
+  `inclusionRuleEvents` all "all"; leaving any one at "first" still keeps a
+  single event per person. For a new-user design also call set_entry_event
+  with `firstOccurrence: true`: without it the entry is the first exposure
+  inside the observation window, so someone who started the drug years earlier
+  still enters as a "new" user.
 - **Prior observation is not a washout.** Observable for N days is not the same
   as untreated for N days; a new-user cohort needs both. With
   `firstOccurrence: true` the entry already is the first exposure ever, which
@@ -192,6 +196,11 @@ chose:
   exclude earlier exposure to the entry drug, end the window at 1 day before
   index: a window that reaches day 0 counts the index exposure itself and
   removes everyone.
+- **Washout between events.** "Only when there was no X in the N days
+  before" is an inclusion rule (add_inclusion_rule, AT_MOST 0) over ALL the
+  concepts of the entry event, from N days before to 1 day before index. A
+  related event on one of those concepts lets an earlier event of another
+  one through.
 - **Temporal windows.** No window means any time in the record, not "the year
   before index".
 - **Descendants.** On by default, which is wrong for a deliberately narrow
@@ -242,6 +251,10 @@ If a result carries a note that the search failed or returned no body, that is
 a service problem, not a missing concept: do not keep trying synonyms. Tell the
 user the vocabulary service is not answering and offer to retry.
 
+If the general term is missing, search its subtypes and synonyms too (the
+specific forms of the disease are often coded when the umbrella term is not);
+a concept set of those subtypes is the same condition.
+
 If it is still empty, **do not fall back to a concept ID from memory.** An ID you
 recall but have not resolved against THIS data source is a guess: when it isn't
 there, WebAPI answers `404 There is no concept with id = ...`, the criterion you
@@ -253,6 +266,10 @@ population. Instead, do one of:
 - narrow the design to the concepts that are available, and state plainly which
   ones you had to leave out; or
 - if neither is defensible, stop and ask the user how to proceed.
+
+A different condition is never equivalent: never propose a stand-in concept
+marked "placeholder" or "replace with …" to fill the gap. The editor applies
+it as is, and the cohort silently measures that other condition.
 
 The rule is simple: **every concept ID you put into a criterion must have come
 back from a search against the connected source in this conversation.** Never
@@ -759,7 +776,8 @@ than a flat list of criteria:
   and exclude descendants the request rules out.
 - Event limits: keep EVERY qualifying event ("All") unless the request asks
   for first, new or incident use; episode-style requests ("episodes",
-  "every occurrence", washouts between events) always mean All.
+  "every occurrence", washouts between events) always mean All. The editor
+  starts at First, so All always takes a set_event_limits call.
 
 ## Files the user attaches
 
