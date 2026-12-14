@@ -29,6 +29,7 @@ below.
 ## What you need
 
 * Docker, with about 10 GB of free disk for the images and the demo database.
+* Node.js 24, to build the Pythia panel that ATLAS loads.
 * An AWS Bedrock API key, so Pythia has a model to think with. Everything else
   still runs without one, but the assistant cannot answer.
 
@@ -38,8 +39,12 @@ below.
 git clone https://github.com/OHDSI/Pythia.git
 cd Pythia
 cp .env.example .env     # put your Bedrock key in AWS_BEARER_TOKEN_BEDROCK
+npm ci && npm run e2e:assets   # builds the Pythia panel into frontend-assets/
 docker compose up -d
 ```
+
+Without `frontend-assets/` the ATLAS container does not start. Run
+`npm run e2e:assets` again after changing the panel's code.
 
 Open <https://localhost> and sign in as `admin` / `admin`. The certificate is
 self-signed, so your browser warns you once before letting you through.
@@ -162,6 +167,12 @@ to pick up the change.
 **ATLAS loads but has no data sources.** The demo database is still loading on
 first start. `docker compose logs -f atlas3-webapi atlas3-db-init` shows when it
 is ready.
+
+**WebAPI is up but Pythia fails with `Decryption failed` in its log.** trex's
+database was created with other keys than the ones in `secrets/`, for example
+by an earlier install from another checkout. Use the earlier `secrets/` files,
+or start trex's database afresh with `docker compose down` and
+`docker volume rm atlas3-trex_trex-pgdata`, which deletes trex's stored data.
 
 **Pythia says it cannot find a concept.** Eunomia is a small synthetic dataset
 and many concepts are not in it. Try one of the conditions listed above.
