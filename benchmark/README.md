@@ -39,3 +39,11 @@ that change an actual patient population. The SQLite test uses a minimal,
 isolated OMOP subset for one design derived from #1186. It exercises
 364/365/366-day lookback, washout and follow-up independently of Eunomia.
 It does not implement a general Circe compiler.
+
+## Edits
+
+The Node tests check the intended edits and inverse operations across the
+library. For the actual ATLAS patch implementation use
+`SAMPLE_SIZE=1 npx playwright test -c benchmark/playwright.config.ts edits`.
+Each edit and its undo are saved in separate scenarios. Remove SAMPLE_SIZE
+for the full matrix. Use --grep to focus on a specific change.
