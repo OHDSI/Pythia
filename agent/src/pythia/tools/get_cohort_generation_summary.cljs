@@ -27,8 +27,7 @@
 
 (defn- summarize-info [info source-key key-by-id]
   (let [arr (when (sequential? info) info)
-        match (or (some #(when (= source-key (info-source-key % key-by-id)) %) arr)
-                  (when (= 1 (count arr)) (first arr)))]
+        match (some #(when (= source-key (info-source-key % key-by-id)) %) arr)]
     (when match
       {:source-key (info-source-key match key-by-id)
        :status (or (:status match) (:executionStatus match))
@@ -68,6 +67,9 @@
                   (cond
                     (= "FAILED" (str (:status summary)))
                     "Generation FAILED — surface failure-message and propose fixing the cohort."
+                    (not (#{"COMPLETE" "COMPLETED"} (:status summary)))
+                    (str "Generation has not confirmed completion (status "
+                         (or (:status summary) "unknown") "). Check again before interpreting counts.")
                     (and (number? (:person-count summary)) (zero? (:person-count summary)))
                     "Generation succeeded but person-count is 0 — likely a vocabulary/concept-id mismatch. Inspect concept sets via get_artifact and verify_concept_mapping."
                     (and (number? (:person-count summary)) (< (:person-count summary) 10))
