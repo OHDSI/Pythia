@@ -19,7 +19,36 @@
     "review-pathway" "review-incidence-rate"})
 
 (def templates
-  {"cohort-design"
+  {"sibyl-study-design"
+   {:title "Design a Strategus study"
+    :document (str "## Goal\nTranslate the question into a reviewable study design.\n\n"
+                   "## Approach\nRead the active revision, confirm cohort roles, and inspect installed module settings.\n\n"
+                   "## Prerequisites & constraints\nAsk before selecting missing clinical assumptions or cohort identifiers.\n\n"
+                   "## Success criteria\nThe exact proposed changes pass validation and are ready for human review.")
+    :steps [{:skill "read-study" :required? true}
+            {:skill "study-cohorts" :required? true}
+            {:skill "study-proposal" :required? true}]}
+
+   "sibyl-study-review"
+   {:title "Review a study design"
+    :document (str "## Goal\nIdentify incomplete settings and threats to validity.\n\n"
+                   "## Approach\nAssess cohort definitions, time at risk, bias, confounding and negative controls.\n\n"
+                   "## Prerequisites & constraints\nUse the current revision and explain uncertainty without editing it.\n\n"
+                   "## Success criteria\nEach AI suggestion is tied to a setting and its scientific consequence.")
+    :steps [{:skill "read-study" :required? true}
+            {:skill "study-review" :required? true}]}
+
+   "sibyl-study-protocol"
+   {:title "Draft a study protocol"
+    :document (str "## Goal\nProduce an AI-generated protocol for investigator review.\n\n"
+                   "## Approach\nCompare the design, validation results and intended Strategus export.\n\n"
+                   "## Prerequisites & constraints\nSeparate confirmed settings from assumptions. Do not edit the study.\n\n"
+                   "## Success criteria\nThe draft names its revision and identifies outstanding decisions.")
+    :steps [{:skill "read-study" :required? true}
+            {:skill "study-review" :required? true}
+            {:skill "study-protocol" :required? true}]}
+
+   "cohort-design"
    {:title "Design a cohort"
     :document (str "## Goal\n"
                    "Build a clinically sound, reproducible OMOP cohort that captures the target population precisely.\n\n"

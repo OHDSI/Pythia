@@ -71,6 +71,7 @@ import {
 import type { AskState, ProposalState } from './types'
 
 const props = defineProps<{
+  study?: boolean
   authContext: AuthContext
   messageBus: MessageBus
   t: Translator
@@ -611,7 +612,7 @@ async function send(text: string) {
     ...(trimmed ? [{ type: 'text' as const, text: trimmed }] : []),
   ]
   await withSendSlot(async version => {
-    const ctx = await getShellContext(props.messageBus)
+    const ctx = props.study ? { sourceKey: null, routeContext: null } : await getShellContext(props.messageBus)
     if (!await waitForSendSlot(version) || version !== draftVersion) return
     // Complete unresolved tool calls before sending a typed reply.
     await dismissPendingProposals(chat)
@@ -702,7 +703,7 @@ function onNewChat() {
 
 async function onContinue() {
   await withSendSlot(async version => {
-    const ctx = await getShellContext(props.messageBus)
+    const ctx = props.study ? { sourceKey: null, routeContext: null } : await getShellContext(props.messageBus)
     if (!await waitForSendSlot(version) || version !== draftVersion) return
     sessionSourceKey.value = ctx.sourceKey
     sessionRouteContext.value = ctx.routeContext ?? null
@@ -753,7 +754,7 @@ async function onAccept(id: string) {
 }
 
 function onOpenStep(step: PlanStep) {
-  if (!step.linkedRoute) return
+  if (props.study || !step.linkedRoute) return
   applyProposal(props.messageBus, {
     kind: 'navigate',
     route: { name: step.linkedRoute, params: {} },
@@ -992,15 +993,15 @@ onMounted(async () => {
   // Cache a snapshot for first paint, but install the live getToken so the
   // transport always re-reads the current (possibly refreshed) JWT.
   sessionToken.value = props.authContext.token
-  if (props.getToken) setTokenProvider(props.getToken)
-  setHostBridge({
+  setTokenProvider(props.getToken ?? null)
+  if (!props.study) setHostBridge({
     bus: props.messageBus,
     applyProposal: (p) => applyProposal(props.messageBus, p as never),
   })
   overlayPanel = findOverlayPanel()
   loadSavedSize()
   const version = draftVersion
-  const ctx = await getShellContext(props.messageBus)
+  const ctx = props.study ? { sourceKey: null, routeContext: null } : await getShellContext(props.messageBus)
   if (version !== draftVersion) return
   sessionSourceKey.value = ctx.sourceKey
   sessionRouteContext.value = ctx.routeContext ?? null
@@ -1052,7 +1053,7 @@ onMounted(async () => {
         class="cohort-agent-chat__title-icon ms-3 me-2"
       />
       <v-toolbar-title class="text-body-1 font-weight-medium">
-        {{ t('cohortAgent.title', 'Pythia AI Agent') }}
+        {{ study ? 'Pythia study advisor' : t('cohortAgent.title', 'Pythia AI Agent') }}
       </v-toolbar-title>
       <v-spacer />
       <v-btn
@@ -1066,6 +1067,7 @@ onMounted(async () => {
         @click="toggleFullscreen"
       />
       <v-btn
+        v-if="!study"
         :title="autoApproveProposals
           ? t('cohortAgent.autoApproveOn', 'Auto-approve proposals: On')
           : t('cohortAgent.autoApproveOff', 'Auto-approve proposals: Off')"
@@ -1154,7 +1156,11 @@ onMounted(async () => {
       class="cohort-agent-chat__messages"
       @scroll="updateStickiness"
     >
+      <p v-if="study" class="text-caption mx-3">
+        AI suggestions for this study. Review assumptions and proposed changes in Sibyl before applying them.
+      </p>
       <StarterPrompts
+        :study="study"
         v-if="messages.length === 0"
         @pick="pickStarter"
       />
@@ -1432,7 +1438,7 @@ onMounted(async () => {
         <v-text-field
           v-model="inputText"
           :readonly="preparing"
-          :placeholder="t('cohortAgent.inputPlaceholder', 'Describe the cohort you want to build…')"
+          :placeholder="study ? 'Ask about this study…' : t('cohortAgent.inputPlaceholder', 'Describe the cohort you want to build…')"
           variant="outlined"
           density="compact"
           hide-details

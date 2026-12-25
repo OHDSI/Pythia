@@ -126,3 +126,18 @@
                      (is (= "EUNOMIA" sk))
                      (restore)
                      (done))))))))
+
+(deftest study-tools-disable-patient-lookups-before-source-resolution
+  (async done
+    (with-webapi {}
+      (fn [recorded restore]
+        (let [ctx #js {:metadata #js {:clientTools #js {:version 1 :tools #js [#js {:name "sibyl_get_study"}]}}}]
+          (-> (js/Promise.all
+               (clj->js (for [n ["get_person_profile" "get_cohort_samples"]]
+                          ((unchecked-get (unchecked-get agent-tools/tools n) "execute") #js {} ctx))))
+              (.then (fn [out]
+                       (is (= ["patient-data-blocked" "patient-data-blocked"]
+                              (mapv #(unchecked-get % "error") out)))
+                       (is (empty? @recorded))
+                       (restore)
+                       (done)))))))))

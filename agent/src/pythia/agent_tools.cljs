@@ -62,23 +62,36 @@
   (when-let [bearer (unchecked-get ctx-js "bearerToken")]
     (str "Bearer " bearer)))
 
+(defn- study-request?
+  "Client metadata can only tighten policy. Deployment-wide patient blocking
+   still applies when metadata is omitted or malformed."
+  [ctx-js]
+  (let [metadata (unchecked-get ctx-js "metadata")
+        registry (and metadata (unchecked-get metadata "clientTools"))
+        descriptors (and registry (unchecked-get registry "tools"))]
+    (and (array? descriptors)
+         (some #(and % (= "sibyl_get_study" (unchecked-get % "name"))) descriptors))))
+
 (defn ->eve-tool
   "Build one eve tool def from a plain CLJS tool map. Server tools
    (`:run` present) get an `:execute` that keywordizes `input`, rebuilds
    the legacy ctx from the eve ToolContext, calls `:run`, and `clj->js`'s
    the (possibly Promise-wrapped) result. Client tools (no `:run`) get
    `:clientOnly true` and no `:execute`."
-  [{:keys [description schema run]}]
+  [{:keys [name description schema run]}]
   (defineTool
    (if run
      #js {:description description
           :inputSchema (clj->js schema)
           :execute (fn [input ctx-js]
-                     (-> (resolve-source-key (request-source-key ctx-js) (request-auth ctx-js))
-                         (.then (fn [source-key]
-                                  (run (js->clj input :keywordize-keys true)
-                                       (->tool-ctx ctx-js source-key))))
-                         (.then clj->js)))}
+                     (if (and (tools/patient-level name) (study-request? ctx-js))
+                       (js/Promise.resolve #js {:error "patient-data-blocked"
+                                                :interpretation "Study advice must use design metadata only."})
+                       (-> (resolve-source-key (request-source-key ctx-js) (request-auth ctx-js))
+                           (.then (fn [source-key]
+                                    (run (js->clj input :keywordize-keys true)
+                                         (->tool-ctx ctx-js source-key))))
+                           (.then clj->js))))}
      #js {:description description
           :inputSchema (clj->js schema)
           :clientOnly true})))

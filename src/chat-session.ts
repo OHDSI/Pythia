@@ -3,7 +3,7 @@
 // are stored in localStorage; the user can switch between them via the
 // toolbar picker without losing in-flight history.
 
-import { computed, ref, watch } from 'vue'
+import { computed, effectScope, onScopeDispose, ref, watch } from 'vue'
 import { CLIENT_SIDE_TOOLS } from './proposal-tools'
 import { Chat } from '@ai-sdk/vue'
 import {
@@ -36,6 +36,8 @@ import {
 } from './attachment-store'
 import {
   callBrowserTool,
+  currentStudy,
+  type StudySession,
   listBrowserTools,
   type BrowserToolDescriptor,
 } from './browser-tool-registry'
@@ -68,9 +70,17 @@ export interface NavigateHandlerDeps {
 // merged) on each send: a call answering an older request whose tool has
 // since unmounted still fails cleanly inside callBrowserTool.
 let advertisedBrowserTools = new Set<string>()
+// A future host command must opt in explicitly. A similarly named direct
+// apply, save or execution tool must never silently join study conversations.
+const studyTools = new Set([
+  'sibyl_get_study', 'sibyl_get_editor_context', 'sibyl_get_validation',
+  'sibyl_list_study_types', 'sibyl_list_modules', 'sibyl_get_module_schema',
+  'sibyl_navigate', 'sibyl_search_cohorts', 'sibyl_get_study_summary', 'sibyl_get_export_preview',
+  'sibyl_validate_proposal', 'sibyl_propose_changes',
+])
 
 export function snapshotBrowserTools(): BrowserToolDescriptor[] {
-  const tools = listBrowserTools()
+  const tools = listBrowserTools().filter(tool => !studyScope || studyTools.has(tool.name))
   advertisedBrowserTools = new Set(tools.map(t => t.name))
   return tools
 }
@@ -82,6 +92,11 @@ export function dispatchBrowserToolCall(
   deps: NavigateHandlerDeps,
 ): boolean {
   if (!advertisedBrowserTools.has(toolCall.toolName)) return false
+  if (studyScope && (currentStudy() !== studyScope || !listBrowserTools().some(t => t.name === toolCall.toolName))) {
+    deps.addToolResult({ tool: toolCall.toolName, toolCallId: toolCall.toolCallId,
+      output: { success: false, error: 'Study tools changed. Read the active study again.' } })
+    return true
+  }
   void callBrowserTool(toolCall.toolName, toolCall.input)
     .then(output => deps.addToolResult({
       tool: toolCall.toolName,
@@ -93,7 +108,7 @@ export function dispatchBrowserToolCall(
       toolCallId: toolCall.toolCallId,
       output: {
         success: false,
-        error: error instanceof Error ? error.message : String(error),
+        error: studyScope ? 'Study tool unavailable. Refresh the study context.' : error instanceof Error ? error.message : String(error),
       },
     }))
   return true
@@ -195,6 +210,19 @@ export function undoLastNavigation(): boolean {
 
 export function dismissLastNavigation(): void {
   lastNavigation.value = null
+}
+
+const DEFAULT_ENDPOINT = '/WebAPI/trex/pythia/chat'
+let endpoint = DEFAULT_ENDPOINT
+let studyScope: StudySession | null = null
+const histories = new Map<StudySession, Map<string, string>>()
+let memory: Map<string, string> | undefined
+
+export function chatPath(path?: string): string {
+  if (path === undefined) return DEFAULT_ENDPOINT
+  // No absolute URLs, scheme-relative URLs, encoded separators or dot segments.
+  if (!/^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+$/.test(path)) throw Error('Invalid chat endpoint')
+  return path
 }
 
 const INDEX_KEY = 'cohort-agent-plugin.sessions.v1.index'
@@ -333,7 +361,7 @@ interface PersistedSession {
 function safeRead<T>(key: string, fallback: T): T {
   if (typeof localStorage === 'undefined') return fallback
   try {
-    const raw = localStorage.getItem(key)
+    const raw = memory ? memory.get(key) : localStorage.getItem(key)
     return raw ? (JSON.parse(raw) as T) : fallback
   } catch {
     return fallback
@@ -343,7 +371,8 @@ function safeRead<T>(key: string, fallback: T): T {
 function safeWrite(key: string, value: unknown) {
   if (typeof localStorage === 'undefined') return
   try {
-    localStorage.setItem(key, JSON.stringify(value))
+    if (memory) memory.set(key, JSON.stringify(value))
+    else localStorage.setItem(key, JSON.stringify(value))
   } catch {
     // quota exceeded or storage disabled — silently ignore
   }
@@ -409,6 +438,10 @@ function writeSession(id: string, sess: PersistedSession) {
 }
 
 function deleteSession(id: string) {
+  if (memory) {
+    memory.delete(SESSION_KEY(id))
+    return
+  }
   if (typeof localStorage === 'undefined') return
   try { localStorage.removeItem(SESSION_KEY(id)) } catch { /* noop */ }
 }
@@ -435,6 +468,44 @@ function deriveTitle(messages: UIMessage[]): string {
 }
 
 let chatInstance: Chat<UIMessage> | null = null
+let persistence = effectScope(true)
+
+// Dispose subscriptions before resetting shared refs. Old streams and delayed
+// tool calls must never write into another editor's chat or launch a new POST.
+export function configureConversation(next: StudySession | null, path?: string, forget = false) {
+  const target = chatPath(path)
+  if (!forget && next === studyScope && endpoint === target) return false
+  flushSession?.()
+  persistence.stop()
+  persistence = effectScope(true)
+  flushSession = undefined
+  const previous = chatInstance
+  chatInstance = null
+  void previous?.stop()
+  clearProposalTimers()
+  appliedPlanTemplateCallIds.clear()
+  advertisedBrowserTools.clear()
+  disarmAutoSend()
+  autoSendSuppressed = resumeAfterDecision = false
+  activeSessionId.value = ''
+  sessionIndex.value = []
+  sessionSourceKey.value = sessionRouteContext.value = sessionToken.value = null
+  lastNavigation.value = null
+  tokenProvider = _hostBus = hostApplyProposal = null
+  proposals.value = {}
+  asks.value = {}
+  maxStepsReached.value = false
+  resetPlans()
+  if (forget || target !== endpoint) histories.clear()
+  studyScope = next
+  endpoint = target
+  memory = undefined
+  if (next) {
+    memory = histories.get(next) ?? new Map()
+    histories.set(next, memory)
+  }
+  return true
+}
 
 function ensureActiveSession(): string {
   let active = safeRead<string>(ACTIVE_KEY, '')
@@ -471,13 +542,13 @@ function attachPersistence(chat: Chat<UIMessage>) {
     writeSession(id, {
       // localStorage holds a placeholder per attachment; the content goes to
       // IndexedDB (attachment-store.ts), which has room for it.
-      messages: stripAttachmentsForStorage(JSON.parse(JSON.stringify(chat.messages)) as UIMessage[]),
+      messages: memory ? chat.messages : stripAttachmentsForStorage(JSON.parse(JSON.stringify(chat.messages)) as UIMessage[]),
       proposals: proposals.value,
       activePlan: snap.active,
       planHistory: snap.history,
       asks: asks.value,
     })
-    void saveAttachments(id, chat.messages)
+    if (!memory) void saveAttachments(id, chat.messages)
     const msgs = chat.messages
     const idx = readIndex()
     const next: SessionMeta[] = idx.some(s => s.id === id)
@@ -516,8 +587,11 @@ function attachPersistence(chat: Chat<UIMessage>) {
   watch(asks, schedulePersist, { deep: true, flush: 'sync' })
   if (typeof window !== 'undefined') {
     window.addEventListener('pagehide', flush)
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') flush()
+    const onHidden = () => { if (document.visibilityState === 'hidden') flush() }
+    document.addEventListener('visibilitychange', onHidden)
+    onScopeDispose(() => {
+      window.removeEventListener('pagehide', flush)
+      document.removeEventListener('visibilitychange', onHidden)
     })
   }
 }
@@ -952,24 +1026,35 @@ export function getChatInstance(): Chat<UIMessage> {
   appliedPlanTemplateCallIds.clear()
   for (const cid of collectPlanTemplateCallIds(persisted.messages)) appliedPlanTemplateCallIds.add(cid)
 
-  const transport = new DefaultChatTransport({
-    api: '/WebAPI/trex/pythia/chat',
+  const transport: DefaultChatTransport<UIMessage> = new DefaultChatTransport<UIMessage>({
+    api: endpoint,
+    // The SDK may resolve credentials after the host has revoked access.
+    fetch: (url, init) => {
+      if (chat !== chatInstance || (studyScope && currentStudy() !== studyScope)) {
+        throw Error('Conversation has ended')
+      }
+      return fetch(url, { ...init, redirect: 'error' })
+    },
     headers: async () => {
       // Always re-read the token at request time. Atlas3 refreshes JWTs in
       // the background, so a cached value goes stale and causes 401s on
       // long-lived sessions.
       const live = tokenProvider ? await tokenProvider() : null
-      const token = live || sessionToken.value
+      const token = studyScope && tokenProvider ? live : live || sessionToken.value
+      if (studyScope && !token) throw Error('Sign in to use the study advisor')
       const h: Record<string, string> = {}
       if (token) h['Authorization'] = `Bearer ${token}`
       return h
     },
-    body: () => buildAgentRequestBody(
-      sessionSourceKey.value,
-      sessionRouteContext.value,
-      activePlan.value,
-      snapshotBrowserTools(),
-    ),
+    body: () => {
+      if (chat !== chatInstance) throw Error('Conversation has ended')
+      return buildAgentRequestBody(
+        sessionSourceKey.value,
+        sessionRouteContext.value,
+        activePlan.value,
+        snapshotBrowserTools(),
+      )
+    },
   })
 
   // Hard cap on the auto-loop. The @ai-sdk/vue Chat keeps ONE assistant
@@ -1005,7 +1090,7 @@ export function getChatInstance(): Chat<UIMessage> {
     // otherwise auto-continue the turn — racing the user's own message that
     // triggered the dismissal in the first place (two concurrent makeRequest
     // calls). The typed message is the intended continuation, so skip this one.
-    if (autoSendSuppressed) return false
+    if (chat !== chatInstance || autoSendSuppressed) return false
     // The user just accepted/rejected a card: resume the turn they unblocked.
     if (resumeAfterDecision) {
       if (!lastAssistantMessageIsCompleteWithToolCalls({ messages })) return false
@@ -1043,10 +1128,17 @@ export function getChatInstance(): Chat<UIMessage> {
     messages: persisted.messages,
     sendAutomaticallyWhen: sendAutomaticallyWithCap,
     onFinish: ({ finishReason }) => {
+      if (chat !== chatInstance) return
       lastFinishReason = finishReason
       autoSendArmed = false
     },
     onToolCall: ({ toolCall }: { toolCall: { toolCallId: string; toolName: string; input: unknown } }) => {
+      if (chat !== chatInstance) return
+      if (studyScope && (toolCall.toolName === 'navigate_to' || CLIENT_SIDE_TOOLS.has(toolCall.toolName))) {
+        chat.addToolResult({ tool: toolCall.toolName, toolCallId: toolCall.toolCallId,
+          output: { success: false, error: 'ATLAS actions are unavailable in Sibyl. Use study proposals.' } })
+        return
+      }
       if (toolCall.toolName === 'navigate_to') {
         void handleNavigateTool(
           { toolCallId: toolCall.toolCallId, input: toolCall.input },
@@ -1140,14 +1232,14 @@ export function getChatInstance(): Chat<UIMessage> {
       // Built-in client tools returned above. A remaining call is either a
       // browser tool advertised with the request, or a server tool whose
       // result arrives on the stream and must not be touched here.
-      dispatchBrowserToolCall(toolCall, { addToolResult: (r) => chat.addToolResult(r) })
+      dispatchBrowserToolCall(toolCall, { addToolResult: (r) => { if (chat === chatInstance) chat.addToolResult(r) } })
     },
   })
 
-  attachPersistence(chat)
+  persistence.run(() => attachPersistence(chat))
   chatInstance = chat
   // Expired files go first, so a chat untouched for 30 days opens without them.
-  void pruneOldAttachments().then(() => restoreSessionAttachments(id))
+  if (!memory) void pruneOldAttachments().then(() => restoreSessionAttachments(id))
   return chat
 }
 
@@ -1196,6 +1288,7 @@ export function newChat() {
 }
 
 export function switchToSession(id: string) {
+  if (memory && !sessionIndex.value.some(item => item.id === id)) return
   if (id === activeSessionId.value || !leaveSession()) return
   clearProposalTimers()
   const persisted = readSession(id)
@@ -1215,7 +1308,7 @@ export function switchToSession(id: string) {
   appliedPlanTemplateCallIds.clear()
   for (const cid of collectPlanTemplateCallIds(persisted.messages)) appliedPlanTemplateCallIds.add(cid)
   if (chatInstance) chatInstance.messages = persisted.messages
-  void restoreSessionAttachments(id)
+  if (!memory) void restoreSessionAttachments(id)
 }
 
 export function deleteChatSession(id: string) {
@@ -1224,7 +1317,7 @@ export function deleteChatSession(id: string) {
   // Do not flush a deleted chat back into the index during the switch.
   if (deletingCurrent) activeSessionId.value = ''
   deleteSession(id)
-  void deleteAttachments(id)
+  if (!memory) void deleteAttachments(id)
   const idx = readIndex().filter(s => s.id !== id)
   writeIndex(idx)
   if (deletingCurrent) {
@@ -1258,7 +1351,7 @@ export function clearCurrentSession() {
   resetPlans()
   const id = activeSessionId.value
   if (id) {
-    void deleteAttachments(id)
+    if (!memory) void deleteAttachments(id)
     writeSession(id, {
       messages: [],
       proposals: {},

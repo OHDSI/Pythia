@@ -1,9 +1,13 @@
 <script setup lang="ts">
+import { onBeforeUnmount, ref, watch } from 'vue'
+import { currentStudy } from './browser-tool-registry'
+import { configureConversation } from './chat-session'
 import ChatPanel from './ChatPanel.vue'
 import type { AuthContext, MessageBus, Translator } from './main'
 
 const props = defineProps<{
   name: string
+  chatEndpoint?: string
   authContext: AuthContext
   messageBus: MessageBus
   t?: Translator
@@ -11,16 +15,52 @@ const props = defineProps<{
 }>()
 
 const t: Translator = props.t ?? ((_key: string, defaultValue?: string) => defaultValue ?? _key)
+
+const generation = ref(0)
+const study = ref(false)
+const available = ref(true)
+let enabled = true
+let studyHost = false
+function sync() {
+  const scope = currentStudy()
+  studyHost ||= !!scope || props.chatEndpoint !== undefined
+  study.value = !!scope
+  available.value = !studyHost || (enabled && !!scope && props.authContext.isAuthenticated)
+  if (!available.value) {
+    configureConversation(null, undefined, true)
+    return
+  }
+  if (configureConversation(scope, props.chatEndpoint)) generation.value++
+}
+function permission(event: Event) {
+  enabled = (event as CustomEvent).detail !== false
+  sync()
+}
+watch(() => [props.chatEndpoint, props.authContext.isAuthenticated, props.authContext.user?.id], (next, old) => {
+  if (studyHost && old && next[2] !== old[2]) configureConversation(null, undefined, true)
+  sync()
+}, { immediate: true, flush: 'sync' })
+window.addEventListener('sibyl:context', sync)
+window.addEventListener('sibyl:pythia-enabled', permission)
+onBeforeUnmount(() => {
+  window.removeEventListener('sibyl:context', sync)
+  window.removeEventListener('sibyl:pythia-enabled', permission)
+  if (studyHost) configureConversation(null, undefined, true)
+})
 </script>
 
 <template>
   <div class="cohort-agent-root">
     <ChatPanel
+      v-if="available"
+      :key="generation"
+      :study="study"
       :auth-context="authContext"
       :message-bus="messageBus"
       :t="t"
       :get-token="getToken"
     />
+    <p v-else role="status">Open an authorized study to use the study advisor.</p>
   </div>
 </template>
 

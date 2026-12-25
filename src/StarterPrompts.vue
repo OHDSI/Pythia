@@ -1,4 +1,13 @@
 <script setup lang="ts">
+defineProps<{ study?: boolean }>()
+const STUDY_STARTERS = [
+  'Help me design this study. Ask about missing choices first.',
+  'Find existing cohorts for this study and explain the alternatives.',
+  'Explain the current Strategus modules and settings.',
+  'Review completeness, bias, time at risk, confounding and negative controls.',
+  'Draft a protocol from this study and identify unresolved decisions.',
+]
+
 const STARTERS = [
   'Define a Type 2 Diabetes cohort',
   'What phenotype should I use for chronic kidney disease?',
@@ -16,7 +25,7 @@ defineEmits<{ pick: [text: string] }>()
     </div>
     <div class="starters-list">
       <button
-        v-for="prompt in STARTERS"
+        v-for="prompt in study ? STUDY_STARTERS : STARTERS"
         :key="prompt"
         type="button"
         class="starter"

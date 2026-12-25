@@ -27,3 +27,31 @@ it('mounts and releases the parcel twice without leaving any stale UI', async ()
     domElement.remove()
   }
 })
+
+it('forwards a study endpoint through the real parcel and waits for the editor registry', async () => {
+  const domElement = document.createElement('div')
+  document.body.append(domElement)
+  const props = {
+    ...host(), domElement, chatEndpoint:'/trex/pythia/chat',
+    singleSpa: {}, mountParcel: vi.fn(),
+    t: (_key:string, fallback:string) => fallback,
+  }
+  try {
+    await bootstrap(props)
+    await mount(props)
+    await nextTick()
+    expect(domElement.querySelector('form')).toBeNull()
+    window.__pythiaClientTools = {
+      version:1, studySession:'editor',
+      list: () => [{name:'sibyl_get_study',description:'Read study',inputSchema:{type:'object'}}],
+      call:vi.fn(),
+    }
+    window.dispatchEvent(new Event('sibyl:context'))
+    await nextTick()
+    expect(domElement.querySelector('form input')?.getAttribute('placeholder')).toContain('Ask about this study')
+  } finally {
+    await unmount(props)
+    delete window.__pythiaClientTools
+    domElement.remove()
+  }
+})

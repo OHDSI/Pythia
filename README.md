@@ -15,6 +15,8 @@ concept came back from a search against your own data source, so it cannot
 quietly invent a code that does not exist there. And it will not tell you what
 an analysis shows without reading the generated result first. 
 
+For the optional Strategus study advisor, see [Sibyl deployment and review](docs/sibyl.md). Set `PYTHIA_BLOCK_PATIENT_DATA=true` on Sibyl deployments.
+
 ## Two ways to run it
 
 **On its own**, using the stack in this repository: ATLAS, the assistant, and a

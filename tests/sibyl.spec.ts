@@ -1,0 +1,166 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { host, ui } from './ui'
+import App from '../src/App.vue'
+import { currentStudy } from '../src/browser-tool-registry'
+import {
+  activeSessionId, chatPath, configureConversation, deleteChatSession, dispatchBrowserToolCall,
+  getChatInstance, newChat, proposals, sessionIndex, sessionToken, setTokenProvider, snapshotBrowserTools,
+  switchToSession,
+} from '../src/chat-session'
+
+const endpoint = '/trex/pythia/chat'
+const names = ['sibyl_get_study', 'sibyl_search_cohorts', 'sibyl_validate_proposal', 'sibyl_propose_changes']
+function registry(studySession?: string) {
+  const call = vi.fn(async () => ({ content:[{ type:'text', text:'{"revision":"r1"}' }] }))
+  const tools = { version:1 as const, studySession, call,
+    list: () => [...names, 'sibyl_save', 'other_command'].map(name => ({name,description:name,inputSchema:{type:'object'}})) }
+  window.__pythiaClientTools = tools
+  window.dispatchEvent(new Event('sibyl:context'))
+  return tools
+}
+function stream(...calls: string[]) {
+  const frames = [
+    { type:'start',messageId:'reply' }, { type:'start-step' },
+    ...calls.map(toolName => ({ type:'tool-input-available', toolName, toolCallId:toolName, input:{} })),
+    { type:'finish-step' }, { type:'finish', finishReason:'stop' },
+  ]
+  return new Response(frames.map(frame => 'data: ' + JSON.stringify(frame) + '\n\n').join('') + 'data: [DONE]\n\n', {
+    headers:{'content-type':'text/event-stream','x-vercel-ai-ui-message-stream':'v1'},
+  })
+}
+
+afterEach(() => {
+  delete window.__pythiaClientTools
+  configureConversation(null, undefined, true)
+  localStorage.clear()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+it('restricts authenticated requests to root-relative paths without redirects or query data', () => {
+  expect(chatPath()).toBe('/WebAPI/trex/pythia/chat')
+  expect(chatPath(endpoint)).toBe(endpoint)
+  for (const invalid of ['', '//remote/chat', 'https://remote/chat', '/x/../chat', '/%2Fremote', '/chat?a=1', '/a\\b']) {
+    expect(() => chatPath(invalid)).toThrow('Invalid chat endpoint')
+  }
+})
+
+it('isolates in-memory conversations, preserves history on editor switches and clears it on revocation', async () => {
+  const props = { ...host(), chatEndpoint:endpoint }
+  registry('study A')
+  const view = mount(App, { props, global:ui() })
+  await flushPromises()
+  expect(view.text()).toContain('Pythia study advisor')
+  expect(view.text()).toContain('AI suggestions')
+  expect(view.text()).toContain('Draft a protocol')
+  expect(view.text()).toContain('negative controls')
+  expect(view.find('[title*="Auto-approve"]').exists()).toBe(false)
+  const first = getChatInstance()
+  const stopped = vi.spyOn(first,'stop')
+  first.messages = [{ id:'a',role:'user',parts:[{type:'text',text:'study A private question'}] }]
+  const id = activeSessionId.value
+  newChat()
+  const second = activeSessionId.value
+  switchToSession(id)
+  deleteChatSession(second)
+  expect(sessionIndex.value.map(s => s.title)).toEqual(['study A private question'])
+  registry('study A')
+  expect(getChatInstance()).toBe(first)
+  registry('study B')
+  await flushPromises()
+  expect(stopped).toHaveBeenCalledOnce()
+  expect(getChatInstance().messages).toEqual([])
+  switchToSession(id)
+  expect(activeSessionId.value).not.toBe(id)
+  expect(JSON.stringify(localStorage)).not.toContain('private question')
+  registry('study A')
+  await flushPromises()
+  expect(activeSessionId.value).toBe(id)
+  expect(view.text()).toContain('study A private question')
+  window.dispatchEvent(new CustomEvent('sibyl:pythia-enabled',{detail:false}))
+  await flushPromises()
+  expect(view.text()).toContain('Open an authorized study')
+  expect(sessionToken.value).toBeNull()
+  expect(activeSessionId.value).toBe('')
+  window.dispatchEvent(new CustomEvent('sibyl:pythia-enabled',{detail:true}))
+  await flushPromises()
+  expect(getChatInstance().messages).toEqual([])
+  await view.setProps({ authContext: { ...props.authContext, user:{id:'other'} } })
+  await view.setProps({ authContext: { ...props.authContext, isAuthenticated:false } })
+  expect(view.find('form').exists()).toBe(false)
+})
+
+it('waits for a registered editor, accepts an opaque registry identity, and closes when removed', async () => {
+  const view = mount(App, {props:{...host(),chatEndpoint:endpoint},global:ui()})
+  expect(view.find('form').exists()).toBe(false)
+  const tools = registry()
+  await flushPromises()
+  expect(currentStudy()).toBe(tools)
+  expect(view.find('form').exists()).toBe(true)
+  delete window.__pythiaClientTools
+  window.dispatchEvent(new Event('sibyl:context'))
+  await flushPromises()
+  expect(view.find('form').exists()).toBe(false)
+})
+
+it('uses refreshed study credentials, advertises review tools only and refuses ATLAS actions', async () => {
+  const {call} = registry('A')
+  const props = { ...host(),chatEndpoint:endpoint }
+  const request = vi.fn(async () => stream('save_cohort','navigate_to','sibyl_get_study'))
+  vi.stubGlobal('fetch',request)
+  const view = mount(App,{ props,global:ui() })
+  await flushPromises()
+  await view.get('.starter').trigger('click')
+  await vi.waitFor(() => expect(call).toHaveBeenCalledWith('sibyl_get_study',{}))
+  const [url, init] = request.mock.calls[0]
+  expect(url).toBe(endpoint)
+  expect(init.redirect).toBe('error')
+  expect(new Headers(init.headers).get('authorization')).toBe('Bearer fresh')
+  const metadata = JSON.parse(init.body).metadata
+  expect(metadata.clientTools.tools.map((t:{name:string})=>t.name)).toEqual(names)
+  expect(metadata.context).toBeNull()
+  expect(props.messageBus.request).not.toHaveBeenCalled()
+  expect(proposals.value).toEqual({})
+  expect(JSON.stringify(getChatInstance().messages)).toContain('ATLAS actions are unavailable')
+  props.getToken.mockResolvedValue('')
+  await getChatInstance().sendMessage({text:'expired'})
+  expect(request).toHaveBeenCalledOnce()
+  expect(getChatInstance().error?.message).toContain('Sign in')
+})
+
+it('cannot dispatch an old study call to a different editor or expose thrown host details', async () => {
+  registry('A')
+  configureConversation('A',endpoint)
+  snapshotBrowserTools()
+  const {call} = registry('B')
+  const addToolResult = vi.fn()
+  const input = {revision:'r1',operations:[{op:'setMetadata',studyName:'Trial'}]}
+  const task = {toolName:'sibyl_propose_changes',toolCallId:'proposal',input}
+  dispatchBrowserToolCall(task,{addToolResult})
+  expect(call).not.toHaveBeenCalled()
+  expect(addToolResult.mock.calls[0][0].output.error).toMatch(/changed/)
+  configureConversation('B',endpoint)
+  snapshotBrowserTools()
+  call.mockRejectedValueOnce(Error('sensitive service details'))
+  dispatchBrowserToolCall(task,{addToolResult})
+  await flushPromises()
+  expect(call).toHaveBeenCalledWith('sibyl_propose_changes',input)
+  expect(addToolResult.mock.calls[1][0].output.error).toMatch(/Study tool unavailable/)
+})
+
+it('drops an authenticated request if access is revoked during token refresh', async () => {
+  registry('A')
+  configureConversation('A', endpoint)
+  const request = vi.fn()
+  vi.stubGlobal('fetch',request)
+  let release!: (token:string) => void
+  const refresh = vi.fn(() => new Promise<string>(resolve => { release = resolve }))
+  setTokenProvider(refresh)
+  const pending = getChatInstance().sendMessage({text:'context A'})
+  await vi.waitFor(() => expect(refresh).toHaveBeenCalled())
+  configureConversation(null,undefined,true)
+  release('expired token')
+  await pending
+  expect(request).not.toHaveBeenCalled()
+})
