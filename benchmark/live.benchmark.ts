@@ -1,3 +1,4 @@
+import { instrument } from './experiment.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import { test, expect } from '../tests/e2e/harness'
 import { BLIND } from '../tests/e2e/blind-cases'
@@ -25,6 +26,8 @@ for (const row of selected) {
       id: row.id, pin, mode, sourceKey, tier: row.tier, domains: row.domains, status: row.status,
       origin: row.origin ?? 'title',
     }
+    const finish = await instrument(page, info, metrics)
+    test.skip(!finish, 'Already passed this repetition')
     const inconclusive = (reason: string) => {
       metrics.inconclusive = reason
       throw Error(reason)
@@ -101,6 +104,7 @@ for (const row of selected) {
       expect(metrics.outcomes.starts.jaccard).toBeGreaterThanOrEqual(thresholds.minStartJaccard ?? (blind ? 0.9 : 1))
       expect(metrics.outcomes.episodes.jaccard).toBeGreaterThanOrEqual(thresholds.minEpisodeJaccard ?? (blind ? 0.9 : 1))
     } finally {
+      await finish()
       info.annotations.push({ type: 'benchmark', description: JSON.stringify(metrics) })
     }
   })

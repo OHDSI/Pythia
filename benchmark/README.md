@@ -70,3 +70,25 @@ existing case thresholds where available. The defaults are 80% index concept
 precision/recall, 95% subject agreement and 90% start and episode agreement.
 Reuse requires exact agreement. Additional structural differences on blind
 cases are for investigation, since alternate encodings may be equivalent.
+
+## Experiments
+
+Give each model its own fresh stack. Set BAO_AGENT_MODEL_SPEC to the deployed
+model before boot and keep the same source, SEED, SAMPLE_SIZE and library
+revision for each comparison. Example after preparing the stack:
+
+```sh
+BENCH_LIVE=yes BENCH_MODE=reuse BENCH_RUN=pilot BENCH_MAX_REQUESTS=60 \
+  BENCH_COMMIT="$(git rev-parse HEAD)" SAMPLE_SIZE=2 SEED=study-1 \
+  npx playwright test -c benchmark/playwright.config.ts live --repeat-each=3
+```
+
+Export BENCH_INPUT_USD and BENCH_OUTPUT_USD as the model's per-million-token
+rates first. The hard limit is on chat POSTs per run/model/mode in the same
+filesystem. It cannot bound internal provider requests or dollars. Set a
+provider-side spending cap. Use one shared runs directory for resume.
+Successful cases are skipped on restart. Missing usage stays unknown, never
+free. Estimates exclude caching discounts and internal calls hidden by the
+provider. JSON checkpoints contain aggregate measurements, not patient rows.
+Reproducibility requires every observed repeat to pass with identical
+normalized definition hashes. A single run cannot establish stability.
