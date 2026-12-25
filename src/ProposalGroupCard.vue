@@ -20,7 +20,7 @@ const expanded = ref(true)
 
 const total = computed(() => props.items.length)
 const pending = computed(() => props.items.filter(p => p.status === 'pending').length)
-const accepted = computed(() => props.items.filter(p => p.status === 'accepted').length)
+const accepted = computed(() => props.items.filter(p => p.status === 'accepted' && !p.applyError).length)
 const rejected = computed(() => props.items.filter(p => p.status === 'rejected').length)
 const allResolved = computed(() => pending.value === 0)
 

@@ -236,3 +236,15 @@ it.each([
 ] as [Component, object, string][])('renders edge cases for %s %j', (component, args, label) => {
   expect(card(component, args).text()).toContain(label)
 })
+
+it('shows a host refusal on every proposal card', () => {
+  const components = new Set(cases.map(([, component]) => component))
+  expect(components.size).toBe(16)
+  for (const component of components) {
+    const w = mount(component, {
+      props: { proposal: { args: {}, toolName: 'unknown', status: 'accepted', applyError: 'Refused' } },
+    })
+    expect(w.text()).toContain('Refused')
+    expect(w.text()).not.toMatch(/Applied|Saved/)
+  }
+})

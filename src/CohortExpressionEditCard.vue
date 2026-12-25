@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProposalProgress from './ProposalProgress.vue'
 // Card for edit_cohort_expression: JSON Patch operations on the cohort open in
 // the editor. The user approves the change, so the card shows the agent's
 // summary and then each operation in words, with the values one click away.
@@ -55,7 +56,7 @@ const valueText = (v: unknown) => (v === undefined ? '' : JSON.stringify(v, null
 <template>
   <div
     class="proposal-card"
-    :class="{ accepted: proposal.status === 'accepted', rejected: proposal.status === 'rejected' }"
+    :class="{ accepted: proposal.status === 'accepted' && !proposal.applyError, rejected: proposal.status === 'rejected' }"
   >
     <div class="card-header">
       <span class="badge">Edit cohort definition</span>
@@ -114,12 +115,10 @@ const valueText = (v: unknown) => (v === undefined ? '' : JSON.stringify(v, null
         Reject
       </button>
     </div>
-    <div
-      v-else-if="proposal.status === 'accepted' && proposal.applyError"
-      class="status-line failed"
-    >
-      ATLAS could not apply this: {{ proposal.applyError }}
-    </div>
+    <ProposalProgress
+      v-else-if="proposal.status === 'applying' || proposal.applyError"
+      :error="proposal.applyError"
+    />
     <div
       v-else-if="proposal.status === 'accepted'"
       class="status-line"

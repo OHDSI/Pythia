@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProposalProgress from './ProposalProgress.vue'
 import { computed } from 'vue'
 import type { ProposalState } from './types'
 
@@ -71,7 +72,7 @@ const idDisplay = computed(() => {
 <template>
   <div
     class="proposal-card"
-    :class="{ accepted: proposal.status === 'accepted', rejected: proposal.status === 'rejected' }"
+    :class="{ accepted: proposal.status === 'accepted' && !proposal.applyError, rejected: proposal.status === 'rejected' }"
   >
     <div class="card-header">
       <span class="badge">{{ label.verb }} {{ label.noun }}</span>
@@ -104,6 +105,10 @@ const idDisplay = computed(() => {
         Reject
       </button>
     </div>
+    <ProposalProgress
+      v-else-if="proposal.status === 'applying' || proposal.applyError"
+      :error="proposal.applyError"
+    />
     <div
       v-else-if="proposal.status === 'accepted'"
       class="status-line"
