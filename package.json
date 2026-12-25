@@ -22,7 +22,11 @@
     "test:watch": "vitest",
     "type-check": "vue-tsc --noEmit",
     "e2e:assets": "npm run build && rm -rf frontend-assets/pythia-plugin && mkdir -p frontend-assets/vendor && cp -R dist frontend-assets/pythia-plugin && cp node_modules/single-spa-vue/dist/system/single-spa-vue.js frontend-assets/vendor/",
-    "test:e2e": "playwright test -c tests/e2e/playwright.config.ts"
+    "test:e2e": "playwright test -c tests/e2e/playwright.config.ts",
+    "test:coverage": "vitest run --coverage --reporter=default --reporter=junit --outputFile.junit=coverage/junit.xml",
+    "test:mutation": "stryker run",
+    "test:assertions": "node --test scripts/check-assertions.test.mjs && node scripts/check-assertions.mjs",
+    "test:stack": "playwright test -c tests/e2e/playwright.config.ts checks.selftest scripted --retries=0"
   },
   "dependencies": {
     "@ai-sdk/vue": "^3.0.177",
@@ -34,8 +38,11 @@
   },
   "devDependencies": {
     "@playwright/test": "1.59.1",
+    "@stryker-mutator/core": "8.7.1",
+    "@stryker-mutator/vitest-runner": "8.7.1",
     "@types/dompurify": "^3.0.5",
     "@vitejs/plugin-vue": "^5.2.4",
+    "@vitest/coverage-v8": "1.6.1",
     "@vue/test-utils": "^2.4.0",
     "fake-indexeddb": "6.2.6",
     "jsdom": "^24.0.0",

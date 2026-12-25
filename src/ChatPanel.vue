@@ -385,11 +385,14 @@ function trailingCards(msgId: string) {
 // Anything we can't anchor (legacy cards persisted before groupId existed, or
 // whose parent message is no longer in the transcript) still has to render —
 // it falls to the bottom, exactly as before.
+// A persisted turn may lack tool parts. Its cards already render in
+// trailingCards, so reserve the fallback area for missing turns.
+const messageIds = computed(() => new Set(messages.value.map(m => m.id)))
 const orphanGroups = computed(() =>
-  proposalGroups.value.filter(g => !anchorByCallId.value.has(g.items[0]?.id ?? ''))
+  proposalGroups.value.filter(g => !messageIds.value.has(g.id) && !anchorByCallId.value.has(g.items[0]?.id ?? ''))
 )
 const orphanAsks = computed(() =>
-  askList.value.filter(a => !anchorByCallId.value.has(a.id))
+  askList.value.filter(a => (!a.groupId || !messageIds.value.has(a.groupId)) && !anchorByCallId.value.has(a.id))
 )
 
 // The last assistant message — that's where the typing indicator attaches
@@ -676,7 +679,15 @@ async function onAnswer(askId: string, answer: { id?: string; label: string }) {
   void chat.sendMessage({ text: answer.label })
 }
 
+watch(activeSessionId, resetDraft, { flush: 'sync' })
+function resetDraft() {
+  inputText.value = ''
+  pendingAttachments.value = []
+  attachmentErrors.value = []
+}
+
 function onClearSession() {
+  resetDraft()
   clearCurrentSession()
 }
 
@@ -759,7 +770,7 @@ function onOpenStep(step: PlanStep) {
 
 function onReject(id: string) {
   const p = proposals.value[id]
-  if (!p) return
+  if (!p || p.status !== 'pending') return
   p.status = 'rejected'
   rejectProposal(props.messageBus, id)
   resolveProposal(id, 'rejected', { addToolResult: (r) => chat.addToolResult(r) })

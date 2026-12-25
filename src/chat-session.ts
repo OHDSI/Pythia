@@ -764,7 +764,7 @@ export async function acceptProposal(
   deps: ProposalResolver
 ): Promise<void> {
   const p = proposals.value[toolCallId]
-  if (!p) return
+  if (!p || p.status !== 'pending') return
   p.status = 'accepted'
   let result: { id?: number | string; name?: string; failed?: boolean; error?: string } | undefined
   if (_hostBus) {
@@ -775,20 +775,16 @@ export async function acceptProposal(
       })
       if (applied?.applied) {
         result = { id: applied.id, name: applied.name }
-        if (applied.kind) markStepProgress(applied.kind, 'done')
+        if (proposals.value[toolCallId] === p && applied.kind) markStepProgress(applied.kind, 'done')
       } else if (applied?.applied === false) {
         result = { failed: true, error: applied.error }
       }
-    } catch {
-      // capability.apply rejects after a 30s bus timeout (or if ATLAS's
-      // handler throws). The user already accepted, so resolve as accepted
-      // with no result — mirrors the deleted applyProposalForResult's
-      // `catch { return {} }` — rather than leaving the tool-result unsent
-      // and the agent loop hung.
-      result = undefined
+    } catch (error) {
+      result = { failed: true, error: error instanceof Error ? error.message : 'ATLAS did not confirm the change.' }
     }
   }
-  resolveProposal(toolCallId, 'accepted', deps, result)
+  // A late host response must not resolve a different session's proposal.
+  if (proposals.value[toolCallId] === p) resolveProposal(toolCallId, 'accepted', deps, result)
 }
 
 // `select_plan_template` is a SERVER tool (has `:run` agent-side). Its OUTPUT

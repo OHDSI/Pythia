@@ -28,11 +28,7 @@ export function locateGroup(
     for (const part of m.parts) {
       const t = (part as { type?: string }).type
       if (typeof t !== 'string') continue
-      const isToolPart =
-        t === 'tool-input-available' ||
-        t === 'tool-output-available' ||
-        t.startsWith('tool-')
-      if (!isToolPart) continue
+      if (!t.startsWith('tool-')) continue
       const cid = (part as { toolCallId?: string }).toolCallId
       if (cid === toolCallId) {
         return { groupId: m.id, groupIndex: toolIndex }
