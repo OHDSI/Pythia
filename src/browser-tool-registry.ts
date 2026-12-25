@@ -26,6 +26,7 @@ export interface BrowserToolResult {
 }
 
 export interface BrowserToolRegistry {
+  studySession?: string
   version: 1
   list: () => BrowserToolDescriptor[]
   call: (name: string, args?: Record<string, unknown>) => Promise<BrowserToolResult>
@@ -99,4 +100,14 @@ export async function callBrowserTool(
     throw new Error(`Browser tool "${name}" returned an invalid result.`)
   }
   return result as unknown as BrowserToolResult
+}
+
+// A study session is an editor lifetime, never a route, title or revision.
+// Older hosts without an explicit session must replace their registry when
+// switching studies. Object identity keeps those editors isolated too.
+export type StudySession = string | BrowserToolRegistry
+export function currentStudy(): StudySession | null {
+  const live = registry()
+  if (!live || !listBrowserTools().some(tool => tool.name === 'sibyl_get_study')) return null
+  return live.studySession || live
 }
