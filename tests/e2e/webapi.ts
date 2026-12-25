@@ -122,6 +122,11 @@ export class WebApi {
     return def.id
   }
 
+  async inclusionReport(id: number, sourceKey: string) {
+    const url = `/cohortdefinition/${id}/report/${encodeURIComponent(sourceKey)}`
+    return this.req(url + '/inclusion?mode=1').catch(() => this.req(url + '?mode=1').catch(() => null))
+  }
+
   async deleteCohort(id: number): Promise<void> {
     await this.req(`/cohortdefinition/${id}`, { method: 'DELETE' }).catch(() => {})
   }

@@ -47,3 +47,26 @@ library. For the actual ATLAS patch implementation use
 `SAMPLE_SIZE=1 npx playwright test -c benchmark/playwright.config.ts edits`.
 Each edit and its undo are saved in separate scenarios. Remove SAMPLE_SIZE
 for the full matrix. Use --grep to focus on a specific change.
+
+## Live tasks
+
+Use disposable demo stacks only. The live suite is disabled without BENCH_MODE.
+Use `BENCH_MODE=blind SAMPLE_SIZE=all npx playwright test -c benchmark/playwright.config.ts live --list`
+to inspect the planned cases offline. Modes are reuse (1,081 active titles),
+retired (23 status checks) and blind (8 existing authored prompts and 120
+deduplicated description prompts). The latter are exploratory, derived from
+library prose and awaiting independent clinical review. Training exposure is
+unknown. Matching titles allow multiple IDs. Rank uses the first search.
+Any prohibited tool call disqualifies a blind build.
+
+Before starting an isolated blind stack, export
+`COMPOSE_FILE="$PWD/docker-compose.yml:$(node benchmark/blind-stack.mjs)"`.
+This mounts a temporary plugin without curated lookup, existing artifacts,
+web, subagent and browser tools. Do not reuse an already running normal stack.
+Live execution requires model credentials, BENCH_LIVE=yes and the correct
+BENCH_MODE. Results use synthetic data and the test harness's owned-cohort
+cleanup. A failed or empty reference is inconclusive. Blind cases use
+existing case thresholds where available. The defaults are 80% index concept
+precision/recall, 95% subject agreement and 90% start and episode agreement.
+Reuse requires exact agreement. Additional structural differences on blind
+cases are for investigation, since alternate encodings may be equivalent.
