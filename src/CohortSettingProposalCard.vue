@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProposalProgress from './ProposalProgress.vue'
 // Cards for the parts of a cohort that carry no concept: an age or sex
 // restriction, which qualifying events count, a study window, the era gap,
 // and removals. Without this they fell through to the criterion card, which
@@ -67,7 +68,7 @@ const summary = computed(() => {
   <div
     class="proposal-card"
     :class="{
-      accepted: proposal.status === 'accepted',
+      accepted: proposal.status === 'accepted' && !proposal.applyError,
       rejected: proposal.status === 'rejected',
       removal: tool.startsWith('remove_'),
     }"
@@ -95,6 +96,10 @@ const summary = computed(() => {
         Reject
       </button>
     </div>
+    <ProposalProgress
+      v-else-if="proposal.status === 'applying' || proposal.applyError"
+      :error="proposal.applyError"
+    />
     <div
       v-else-if="proposal.status === 'accepted'"
       class="status-line"

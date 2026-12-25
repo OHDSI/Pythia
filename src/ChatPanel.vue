@@ -11,12 +11,12 @@ import {
 import {
   acceptProposal,
   activeSessionId,
+  applyingProposal,
   asks,
   autoApproveProposals,
   clearCurrentSession,
   continueChat,
   clearAutoSendSuppression,
-  disarmAutoSend,
   isAutoSendArmed,
   deleteChatSession,
   dismissPendingProposals,
@@ -93,6 +93,7 @@ const isReadingAttachments = computed(() => pendingAttachments.value.some(a => a
 let attachmentSeq = 0
 
 function addFiles(files: Iterable<File>) {
+  if (preparing.value) return
   const errors: string[] = []
   for (const file of files) {
     if (pendingAttachments.value.length >= MAX_ATTACHMENTS) {
@@ -123,6 +124,7 @@ function addFiles(files: Iterable<File>) {
         })
       },
       (e: unknown) => {
+        if (!pendingAttachments.value.some(a => a.id === id)) return
         pendingAttachments.value = pendingAttachments.value.filter(a => a.id !== id)
         attachmentErrors.value = [
           ...attachmentErrors.value,
@@ -188,7 +190,11 @@ function onDrop(e: DragEvent) {
   addFiles(Array.from(e.dataTransfer?.files ?? []))
 }
 
+const preparing = ref(false)
+const sendNotice = ref('')
+let draftVersion = 0
 const canSend = computed(() =>
+  !preparing.value && !applyingProposal.value &&
   !isReadingAttachments.value &&
   (inputText.value.trim().length > 0 || pendingAttachments.value.length > 0)
 )
@@ -203,6 +209,8 @@ const messages = computed(() => chat.messages)
 const status = computed(() => chat.status)
 const error = computed(() => chat.error)
 const isStreaming = computed(() => status.value === 'streaming' || status.value === 'submitted')
+
+const historyLocked = computed(() => isStreaming.value || applyingProposal.value)
 
 const proposalList = computed(() => Object.values(proposals.value))
 const askList = computed<AskState[]>(() => Object.values(asks.value))
@@ -593,7 +601,7 @@ function cardComponentFor(toolName: string) {
 
 async function send(text: string) {
   const trimmed = text.trim()
-  if (isStreaming.value || isReadingAttachments.value) return
+  if (isStreaming.value || isReadingAttachments.value || preparing.value) return
   const attached = pendingAttachments.value
   if (!trimmed && attached.length === 0) return
   // Attachments go first: models answer questions about a document better
@@ -602,85 +610,76 @@ async function send(text: string) {
     ...attached.flatMap(a => (a.part ? [a.part] : [])),
     ...(trimmed ? [{ type: 'text' as const, text: trimmed }] : []),
   ]
-  pendingAttachments.value = []
-  attachmentErrors.value = []
-  // Clear the composer as soon as the message is on its way. Clearing only
-  // after `sendMessage` resolves left the text sitting in the box for the whole
-  // turn, which reads as "it didn't send" and invites a double submit.
-  inputText.value = ''
-  maxStepsReached.value = false
-  // If there are pending ask_user prompts and the user typed instead of
-  // clicking, mark them resolved so the buttons disable and the card
-  // doesn't claim credit for an answer it didn't receive. Then schedule
-  // dismissal so the resolved card doesn't linger forever.
-  for (const a of Object.values(asks.value)) {
-    if (a.status === 'pending') {
-      a.status = 'answered'
-      a.chosen = { label: '(typed reply)' }
-    }
-  }
-  // Wait for any in-flight or just-armed request before adding ours.
-  await waitForSendSlot()
-  // Pending proposal cards are unresolved tool calls. Sending a message while
-  // one is outstanding makes the SDK throw AI_MissingToolResultsError and kills
-  // the session, so resolve them as 'dismissed' first.
-  await dismissPendingProposals(chat)
-  // Dismissing resolves tool calls, which can itself arm an auto-continue.
-  await waitForSendSlot()
-  // Re-fetch shell context per send so the model sees the user's CURRENT
-  // route + open artifact, not whatever was true at panel-mount time. The
-  // body callback in chat-session reads sessionRouteContext.value at
-  // request time.
-  try {
+  await withSendSlot(async version => {
     const ctx = await getShellContext(props.messageBus)
+    if (!await waitForSendSlot(version) || version !== draftVersion) return
+    // Complete unresolved tool calls before sending a typed reply.
+    await dismissPendingProposals(chat)
+    if (!await waitForSendSlot(version) || version !== draftVersion) return
     sessionSourceKey.value = ctx.sourceKey
     sessionRouteContext.value = ctx.routeContext ?? null
-  } catch {
-    // Stale context is preferable to no context — keep last known.
-  }
-  disarmAutoSend()
-  await chat.sendMessage({ parts })
-  clearAutoSendSuppression()
+    for (const a of Object.values(asks.value)) {
+      if (a.status === 'pending') {
+        a.status = 'answered'
+        a.chosen = { label: '(typed reply)' }
+      }
+    }
+    pendingAttachments.value = []
+    attachmentErrors.value = []
+    inputText.value = ''
+    maxStepsReached.value = false
+    void chat.sendMessage({ parts })
+  })
 }
 
-// The ask_user tool result is recorded the moment the tool call lands, which
-// can itself satisfy sendAutomaticallyWhen and start an auto-continue request.
-// Firing the user's answer into that in-flight request gives the SDK two
-// concurrent makeRequest calls and it reads state off an undefined active
-// response ("Cannot read properties of undefined (reading 'state')"), killing
-// the session. Wait for the current request to settle first.
-// Safe to start a request only when nothing is in flight AND no auto-continue
-// has been armed but not yet started. Checking `isStreaming` alone leaves a
-// window in which a second concurrent request is issued, which the SDK cannot
-// survive (it reads state off an undefined active response and the session
-// dies with "An error occurred.").
-async function waitForSendSlot(timeoutMs = 30000) {
-  const deadline = Date.now() + timeoutMs
-  while ((isStreaming.value || isAutoSendArmed()) && Date.now() < deadline) {
+// Keep drafts and questions intact until the SDK can accept the next turn.
+// A clear or switch invalidates even a pending A → B → A lookup.
+async function withSendSlot(action: (version: number) => Promise<void>) {
+  if (preparing.value) return
+  const version = draftVersion
+  preparing.value = true
+  sendNotice.value = ''
+  try {
+    if (await waitForSendSlot(version) && version === draftVersion) await action(version)
+  } finally {
+    if (version === draftVersion) {
+      clearAutoSendSuppression()
+      preparing.value = false
+    }
+  }
+}
+
+async function waitForSendSlot(version: number) {
+  const deadline = Date.now() + 30000
+  while (isStreaming.value || isAutoSendArmed() || applyingProposal.value) {
+    if (version !== draftVersion) return false
+    if (Date.now() >= deadline) {
+      sendNotice.value = 'Still waiting for the previous request. Please try again when it finishes.'
+      return false
+    }
     await new Promise(r => setTimeout(r, 100))
   }
+  return version === draftVersion
 }
-
 
 async function onAnswer(askId: string, answer: { id?: string; label: string }) {
   const a = asks.value[askId]
   if (!a || a.status !== 'pending') return
-  a.status = 'answered'
-  a.chosen = answer
-  maxStepsReached.value = false
-  // The user's selection feeds the next turn as a normal user message.
-  // We deliberately don't go through send() here because that would
-  // re-mark all pending asks as "(typed reply)" — but this IS the answer
-  // for this ask; for any others still pending the model just hasn't
-  // gotten back to them yet. In practice there's only one pending ask at
-  // a time.
-  await waitForSendSlot()
-  disarmAutoSend()
-  void chat.sendMessage({ text: answer.label })
+  await withSendSlot(async () => {
+    if (asks.value[askId] !== a || a.status !== 'pending') return
+    a.status = 'answered'
+    a.chosen = answer
+    maxStepsReached.value = false
+    void chat.sendMessage({ text: answer.label })
+  })
 }
 
 watch(activeSessionId, resetDraft, { flush: 'sync' })
 function resetDraft() {
+  draftVersion++
+  preparing.value = false
+  sendNotice.value = ''
+  clearAutoSendSuppression()
   inputText.value = ''
   pendingAttachments.value = []
   attachmentErrors.value = []
@@ -702,16 +701,13 @@ function onNewChat() {
 }
 
 async function onContinue() {
-  // Re-snapshot the shell context so the resumed turn sees the user's
-  // current route, same as a normal send().
-  try {
+  await withSendSlot(async version => {
     const ctx = await getShellContext(props.messageBus)
+    if (!await waitForSendSlot(version) || version !== draftVersion) return
     sessionSourceKey.value = ctx.sourceKey
     sessionRouteContext.value = ctx.routeContext ?? null
-  } catch {
-    // Stale context is preferable to no context — keep last known.
-  }
-  continueChat()
+    continueChat()
+  })
 }
 
 function onSwitchSession(id: string) {
@@ -776,9 +772,14 @@ function onReject(id: string) {
   resolveProposal(id, 'rejected', { addToolResult: (r) => chat.addToolResult(r) })
 }
 
-function onAcceptGroup(groupId: string) {
-  const items = proposalList.value.filter(p => p.groupId === groupId && p.status === 'pending')
-  for (const p of items) onAccept(p.id)
+async function onAcceptGroup(groupId: string) {
+  const group = proposalGroups.value.find(g => g.id === groupId)
+  if (!group || applyingProposal.value) return
+  for (const p of group.items.filter(item => item.status === 'pending')) {
+    if (proposals.value[p.id] !== p || p.status !== 'pending') break
+    await onAccept(p.id)
+    if (p.applyError) break
+  }
 }
 
 function onRejectGroup(groupId: string) {
@@ -824,6 +825,7 @@ onMounted(() => {
   scrollObserver.observe(el, { childList: true, subtree: true, characterData: true })
 })
 onBeforeUnmount(() => {
+  resetDraft()
   scrollObserver?.disconnect()
   scrollObserver = null
 })
@@ -997,7 +999,9 @@ onMounted(async () => {
   })
   overlayPanel = findOverlayPanel()
   loadSavedSize()
+  const version = draftVersion
   const ctx = await getShellContext(props.messageBus)
+  if (version !== draftVersion) return
   sessionSourceKey.value = ctx.sourceKey
   sessionRouteContext.value = ctx.routeContext ?? null
 })
@@ -1073,6 +1077,7 @@ onMounted(async () => {
       />
       <v-menu
         location="bottom end"
+        :disabled="historyLocked"
         :close-on-content-click="false"
       >
         <template #activator="{ props: act }">
@@ -1127,6 +1132,7 @@ onMounted(async () => {
         icon="mdi-broom"
         size="small"
         variant="text"
+        :disabled="historyLocked"
         @click="onClearSession"
       />
     </v-toolbar>
@@ -1393,7 +1399,7 @@ onMounted(async () => {
       <AttachmentChips
         v-if="pendingAttachments.length"
         :items="pendingAttachments"
-        removable
+        :removable="!preparing"
         :t="t"
         class="mb-2"
         data-testid="pythia-pending-attachments"
@@ -1408,6 +1414,7 @@ onMounted(async () => {
         data-testid="pythia-file-input"
         @change="onFileInputChange"
       >
+      <div v-if="sendNotice" role="alert">{{ sendNotice }}</div>
       <form
         class="d-flex align-center"
         @submit="onSubmit"
@@ -1424,6 +1431,7 @@ onMounted(async () => {
         />
         <v-text-field
           v-model="inputText"
+          :readonly="preparing"
           :placeholder="t('cohortAgent.inputPlaceholder', 'Describe the cohort you want to build…')"
           variant="outlined"
           density="compact"

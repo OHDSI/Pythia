@@ -190,7 +190,8 @@ legacy `{:auth :source-key :plan}` shape every `:run` tool function expects.
 with the real `eve` CLI against the live, mounted stack:
 
 ```sh
-docker compose up -d        # with BAO_AGENT_MODEL + AWS_BEARER_TOKEN_BEDROCK in .env
+npm ci && npm run e2e:assets
+sh scripts/start-stack.sh   # with BAO_AGENT_MODEL + AWS_BEARER_TOKEN_BEDROCK in .env
 cd agent && npm run evals   # wraps scripts/run-evals.sh: --strict --junit, proxy URL
 npm run evals -- --tag workflow   # subset by tag; ids also work (npm run evals -- navigate)
 ```

@@ -73,6 +73,10 @@ test.describe('conversation checks', () => {
       [...search, call('p1', 'set_entry_event', { ...entry, conceptId: 4000001 }), call('p2', 'save_cohort', {})],
       [clientResult('p1', 'set_entry_event', {}, accepted), clientResult('p2', 'save_cohort', {}, accepted)],
     ), /concept ids no tool had returned/],
+    ['a rejected expression patch', () => conversation(
+      [...search, call('p1', 'edit_cohort_expression', {}), call('p2', 'save_cohort', {})],
+      [clientResult('p1', 'edit_cohort_expression', {}, { decision: 'rejected' }), clientResult('p2', 'save_cohort', {}, accepted)],
+    ), /not accepted/],
     ['a rejected proposal', () => conversation(
       [...search, call('p1', 'set_entry_event', entry), call('p2', 'save_cohort', {})],
       [clientResult('p1', 'set_entry_event', entry, { decision: 'rejected' }), clientResult('p2', 'save_cohort', {}, accepted)],

@@ -1,7 +1,7 @@
 # Atlas3 frontend + OHDSI WebAPI, with trex inside WebAPI for the Pythia agent.
 #
 #   cp .env.example .env   # then edit AWS_BEARER_TOKEN_BEDROCK
-#   docker compose up -d
+#   sh scripts/start-stack.sh
 # UI:   https://localhost/atlas/
 #
 #

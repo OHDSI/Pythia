@@ -16,6 +16,7 @@ import {
   autoApproveProposals,
   maxStepsReached,
   acceptProposal,
+  recordAndMaybeAutoAccept,
   sessionIndex,
   clearAutoSendSuppression,
 } from '../src/chat-session'
@@ -153,7 +154,7 @@ it('renders restored and orphaned cards once, routes batch rejection and clears 
   expect(chat.messages).toEqual([])
 })
 
-it('prevents double application and ignores a late response after the chat changes', async () => {
+it('prevents double application and ignores a late response after the card is replaced', async () => {
   const { bus } = await panel()
   const pending = Promise.withResolvers()
   bus.request.mockImplementationOnce(() => pending.promise)
@@ -163,12 +164,12 @@ it('prevents double application and ignores a late response after the chat chang
   await acceptProposal('a', deps)
   expect(bus.request.mock.calls.filter(([name]) => name === 'capability.apply')).toHaveLength(1)
   const old = activeSessionId.value
-  newChat()
   proposals.value = { a: save('a') }
   pending.resolve({ applied: true, id: 5 })
   await first
   expect(proposals.value.a.status).toBe('pending')
   expect(deps.addToolResult).not.toHaveBeenCalled()
+  newChat()
   switchToSession(old)
   deleteChatSession(old)
   expect(activeSessionId.value).not.toBe(old)
@@ -250,4 +251,130 @@ it('displays adjacent historical files and opens a linked plan step', async () =
     proposal: { kind: 'navigate', route: { name: 'cohorts', params: {} } },
   })
   expect(activePlan.value.steps[0].status).toBe('in_progress')
+})
+
+it('does not send an old prompt when the chat changes during a context lookup', async () => {
+  const { w, bus } = await panel()
+  const pending = Promise.withResolvers()
+  bus.request.mockImplementationOnce(() => pending.promise)
+  await w.get('form input').setValue('old prompt')
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(bus.request).toHaveBeenLastCalledWith('app.getContext', {})
+  newChat()
+  pending.resolve({ sourceKey: 'OLD' })
+  await flushPromises()
+  expect(chat.sendMessage).not.toHaveBeenCalled()
+  expect(sessionSourceKey.value).not.toBe('OLD')
+})
+
+it('keeps a refused save out of the saved state across a history change', async () => {
+  const { w, bus } = await panel()
+  const pending = Promise.withResolvers()
+  bus.request.mockImplementationOnce(() => pending.promise)
+  proposals.value = { a: save('a') }
+  const original = activeSessionId.value
+  const op = acceptProposal('a', { addToolResult: vi.fn() })
+  window.dispatchEvent(new Event('pagehide'))
+  newChat()
+  expect(activeSessionId.value).toBe(original)
+  await nextTick()
+  expect(w.text()).toContain('Applying')
+  expect(w.text()).not.toContain('Saved')
+  pending.resolve({ applied: false, error: 'Save refused' })
+  await op
+  newChat()
+  expect(activeSessionId.value).not.toBe(original)
+  switchToSession(original)
+  await nextTick()
+  expect(w.text()).not.toContain('Saved')
+  expect(w.text()).toContain('Save refused')
+})
+
+it('flushes the last message even before the persistence watcher runs', () => {
+  const original = activeSessionId.value
+  chat.messages = [{ id: 'u', role: 'user', parts: [text('just typed')] }]
+  newChat()
+  switchToSession(original)
+  expect(chat.messages).toEqual([{ id: 'u', role: 'user', parts: [text('just typed')] }])
+})
+
+it('waits for a batch edit before saving and leaves the rest pending on failure', async () => {
+  const { w, bus } = await panel()
+  const pending = Promise.withResolvers()
+  bus.request.mockImplementationOnce(() => pending.promise)
+  proposals.value = {
+    a: { ...save('a', 'm'), toolName: 'set_observation_window', args: { priorDays: 50 } },
+    b: save('b', 'm', 1),
+  }
+  await nextTick()
+  await w.get('.accept-all').trigger('click')
+  await flushPromises()
+  expect(bus.request.mock.calls.filter(([name]) => name === 'capability.apply')).toHaveLength(1)
+  pending.resolve({ applied: false, error: 'Edit refused' })
+  await flushPromises()
+  expect(proposals.value.b.status).toBe('pending')
+  expect(w.text()).toContain('Edit refused')
+})
+
+it('keeps a question open when there is no free send slot within 30 seconds', async () => {
+  const { w } = await panel()
+  asks.value = { q: { ...question } }
+  chat.setStatus({ status: 'streaming' })
+  await nextTick()
+  vi.useFakeTimers()
+  try {
+    await w.get('.option').trigger('click')
+    await vi.advanceTimersByTimeAsync(31_000)
+    expect(chat.sendMessage).not.toHaveBeenCalled()
+    expect(asks.value.q.status).toBe('pending')
+    expect(w.text()).toContain('Still waiting')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it.each([true, false])('orders automatic approvals after an edit with applied=%s', async (applied) => {
+  const { bus } = await panel()
+  const pending = Promise.withResolvers()
+  bus.request.mockImplementationOnce(() => pending.promise)
+  setAutoApproveProposals(true)
+  const deps = { addToolResult: vi.fn() }
+  recordAndMaybeAutoAccept({ toolCallId: 'a', toolName: 'set_observation_window', input: {} }, deps, {
+    groupId: 'turn',
+    groupIndex: 0,
+  })
+  recordAndMaybeAutoAccept({ toolCallId: 'b', toolName: 'save_cohort', input: {} }, deps, {
+    groupId: 'turn',
+    groupIndex: 1,
+  })
+  expect(proposals.value.a.status).toBe('applying')
+  expect(proposals.value.b.status).toBe('pending')
+  pending.resolve({ applied })
+  await flushPromises()
+  expect(proposals.value.b.status).toBe(applied ? 'accepted' : 'pending')
+  expect(bus.request.mock.calls.filter(([name]) => name === 'capability.apply')).toHaveLength(applied ? 2 : 1)
+})
+
+it('runs accept-all in displayed order even for out-of-order records', async () => {
+  const { w, bus } = await panel()
+  proposals.value = { b: save('b', 'm', 1), a: save('a', 'm') }
+  await nextTick()
+  await w.get('.accept-all').trigger('click')
+  await flushPromises()
+  expect(
+    bus.request.mock.calls.filter(([name]) => name === 'capability.apply').map(([, data]) => data.args.name),
+  ).toEqual(['Cohort a', 'Cohort b'])
+})
+
+it('resolves pending questions and proposals when a typed reply replaces a decision', async () => {
+  const { w } = await panel()
+  asks.value = { q: { ...question } }
+  proposals.value = { a: save('a') }
+  await w.get('form input').setValue('Change the window')
+  await w.get('form').trigger('submit')
+  await flushPromises()
+  expect(asks.value.q.chosen).toEqual({ label: '(typed reply)' })
+  expect(proposals.value.a.status).toBe('dismissed')
+  expect(chat.sendMessage).toHaveBeenCalledWith({ parts: [text('Change the window')] })
 })

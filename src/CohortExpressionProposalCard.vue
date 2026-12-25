@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProposalProgress from './ProposalProgress.vue'
 // Card for set_cohort_expression: the agent replaces the whole cohort with a
 // Circe definition. The user approves the design, so the card spells it out:
 // the agent's own summary, then an outline read from the definition itself
@@ -65,7 +66,7 @@ const json = computed(() => JSON.stringify(expression.value, null, 2))
 <template>
   <div
     class="proposal-card"
-    :class="{ accepted: proposal.status === 'accepted', rejected: proposal.status === 'rejected' }"
+    :class="{ accepted: proposal.status === 'accepted' && !proposal.applyError, rejected: proposal.status === 'rejected' }"
   >
     <div class="card-header">
       <span class="badge">Full cohort definition</span>
@@ -142,12 +143,10 @@ const json = computed(() => JSON.stringify(expression.value, null, 2))
         Reject
       </button>
     </div>
-    <div
-      v-else-if="proposal.status === 'accepted' && proposal.applyError"
-      class="status-line failed"
-    >
-      ATLAS could not apply this: {{ proposal.applyError }}
-    </div>
+    <ProposalProgress
+      v-else-if="proposal.status === 'applying' || proposal.applyError"
+      :error="proposal.applyError"
+    />
     <div
       v-else-if="proposal.status === 'accepted'"
       class="status-line"

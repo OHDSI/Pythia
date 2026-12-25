@@ -43,13 +43,12 @@
     (/ (js/Math.round (* 1000.0 (/ n d))) 10.0)))
 
 (defn- latest-completed
-  "Newest execution, preferring COMPLETED ones on the requested source."
+  "Newest completed execution on the requested source only."
   [execs source-key]
-  (let [xs (filter map? (when (sequential? execs) execs))
-        on-source (filter #(or (nil? source-key) (= source-key (:sourceKey %))) xs)
-        pool (if (seq on-source) on-source xs)
-        done (filter #(= "COMPLETED" (str (:status %))) pool)]
-    (last (sort-by :id (if (seq done) done pool)))))
+  (->> (when (sequential? execs) execs)
+       (filter #(and (= source-key (:sourceKey %)) (= "COMPLETED" (:status %))))
+       (sort-by :id)
+       last))
 
 ;; ---------------------------------------------------------------- pathway ---
 
@@ -104,7 +103,8 @@
   [cohort-id source-key key-by-id auth]
   (-> (webapi/request "GET" (str "/cohortdefinition/" cohort-id "/info") {:auth auth})
       (.then (fn [info]
-               (some #(when (= source-key (get key-by-id (get-in % [:id :sourceId])))
+               (some #(when (and (= "COMPLETE" (:status %))
+                                 (= source-key (get key-by-id (get-in % [:id :sourceId]))))
                         (:personCount %))
                      (when (sequential? info) info))))))
 
@@ -231,15 +231,14 @@
       (seq strata) (assoc :strata (mapv #(assoc (row %) :stratum (or (:name %) (:id %))) strata)))))
 
 (defn- ir-executed-source
-  "The source the IR ran on: the requested one if it completed there, else the
-   newest completed run."
+  "Return the requested source only if the IR completed there."
   [info source-key key-by-id]
   (let [runs (->> (when (sequential? info) info)
                   (map :executionInfo)
                   (filter #(= "COMPLETE" (str (:status %))))
                   (map #(get key-by-id (get-in % [:id :sourceId])))
                   (remove nil?))]
-    (or (some #{source-key} runs) (first runs))))
+    (some #{source-key} runs)))
 
 (defn- pathway-results [id source-key top-n auth]
   (-> (webapi/request "GET" (str "/pathway-analysis/" id "/generation") {:auth auth})
@@ -248,7 +247,7 @@
          (let [exec (latest-completed execs source-key)]
            (if-not exec
              (js/Promise.resolve
-              {:error (str "No generation found for pathway analysis " id ". Run generate_analysis first.")})
+              {:error (str "No completed generation found for pathway analysis " id " on " source-key ". Run generate_analysis first.")})
              (-> (webapi/request "GET" (str "/pathway-analysis/generation/" (:id exec) "/result") {:auth auth})
                  (.then
                   (fn [result]
@@ -267,9 +266,11 @@
       (.then
        (fn [execs]
          (let [exec (latest-completed execs source-key)]
-           (if-not (and exec (= "COMPLETED" (str (:status exec))))
+           (if-not exec
              {:error (str "No completed generation found for characterization " id
-                          (when exec (str " (latest run: " (:status exec) ")"))
+                          " on " source-key
+                          (when-let [latest (last (sort-by :id (filter #(= source-key (:sourceKey %)) execs)))]
+                            (str " (latest run: " (:status latest) ")"))
                           ". Run generate_analysis first.")}
              (-> (js/Promise.all
                   #js [(webapi/request "GET" (str "/cohort-characterization/generation/" (:id exec) "/result")
@@ -319,7 +320,7 @@
              {:error (str "Incidence rate " id " has no target/outcome pair to report on.")}
 
              (nil? ran-on)
-             {:error (str "Incidence rate " id " has no completed run. Run generate_analysis first.")}
+             {:error (str "Incidence rate " id " has no completed run on " source-key ". Run generate_analysis first.")}
 
              :else
              (-> (js/Promise.all

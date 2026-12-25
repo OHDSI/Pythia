@@ -154,7 +154,7 @@ export interface ProposalState {
   // 'dismissed' = the user typed a chat message instead of deciding. The tool
   // call still has to be resolved (see dismissPendingProposals) or the next
   // request carries a tool call with no result and the SDK aborts the session.
-  status: 'pending' | 'accepted' | 'rejected' | 'dismissed'
+  status: 'pending' | 'applying' | 'accepted' | 'rejected' | 'dismissed'
   // Set when the user accepted but ATLAS refused to apply the change, so a
   // card can say so instead of "Applied".
   applyError?: string

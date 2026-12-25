@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProposalProgress from './ProposalProgress.vue'
 import type { ProposalState } from './types'
 
 defineProps<{ proposal: ProposalState }>()
@@ -8,7 +9,7 @@ defineEmits<{ accept: [id: string]; reject: [id: string] }>()
 <template>
   <div
     class="proposal-card"
-    :class="{ accepted: proposal.status === 'accepted', rejected: proposal.status === 'rejected' }"
+    :class="{ accepted: proposal.status === 'accepted' && !proposal.applyError, rejected: proposal.status === 'rejected' }"
   >
     <div class="card-header">
       <span class="badge">SAVE</span>
@@ -46,9 +47,10 @@ defineEmits<{ accept: [id: string]; reject: [id: string] }>()
         Reject
       </button>
     </div>
-    <div v-else-if="proposal.applyError" role="alert">
-      ATLAS could not save this cohort: {{ proposal.applyError }}
-    </div>
+    <ProposalProgress
+      v-else-if="proposal.status === 'applying' || proposal.applyError"
+      :error="proposal.applyError"
+    />
     <div
       v-else-if="proposal.status === 'accepted'"
       class="status-line"

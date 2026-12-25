@@ -89,7 +89,7 @@ input and a bad one. It needs no model, takes about 10 seconds, and runs first.
 ```bash
 npm ci
 npm run e2e:assets            # build the plugin into frontend-assets/
-docker compose up -d --wait   # needs AWS_BEARER_TOKEN_BEDROCK in .env
+sh scripts/start-stack.sh    # needs AWS_BEARER_TOKEN_BEDROCK in .env
 npx playwright install chromium
 npm run test:e2e              # all; or: npm run test:e2e -- -g blind
 ```
@@ -97,7 +97,7 @@ npm run test:e2e              # all; or: npm run test:e2e -- -g blind
 Each agent scenario takes several minutes of model time, and there are
 eleven; `npm run test:e2e -- --grep @complex` runs only the four complex
 references.
-The test cohorts and reference cohorts are deleted afterwards unless you set
+The browser fixture tracks IDs returned by successful cohort creation requests on its own page. Other clients’ cohorts stay untouched. The test cohorts and reference cohorts are deleted afterwards unless you set
 `PYTHIA_E2E_KEEP=1`. The report has these attachments for each scenario:
 
 - the tool-call list (`tool-calls.txt`)

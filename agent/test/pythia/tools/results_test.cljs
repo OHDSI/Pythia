@@ -90,7 +90,7 @@
 
 (deftest characterization-without-completed-run
   (async done
-    (let [[_ restore] (with-routes! {"/cohort-characterization/1/generation" [{:id 68 :status "FAILED"}]})]
+    (let [[_ restore] (with-routes! {"/cohort-characterization/1/generation" [{:id 68 :status "FAILED" :sourceKey "SYNPUF"}]})]
       (-> ((:run gar/tool) {:analysisType "characterization" :analysisId 1} {:source-key "SYNPUF"})
           (.then (fn [out]
                    (is (re-find #"No completed generation.*FAILED" (:error out)))
@@ -112,8 +112,7 @@
                                     {:summary (if (= 24 (:targetId query))
                                                 {:totalPersons 14674 :timeAtRisk 1610 :cases 23}
                                                 {:totalPersons 114 :timeAtRisk 11 :cases 0})})})]
-      ;; the session source has no run; the tool reports the source it ran on
-      (-> ((:run gar/tool) {:analysisType "incidenceRate" :analysisId 2} {:source-key "EUNOMIA"})
+      (-> ((:run gar/tool) {:analysisType "incidenceRate" :analysisId 2 :sourceKey "SYNPUF"} {:source-key "EUNOMIA"})
           (.then (fn [out]
                    (is (= "SYNPUF" (:sourceKey out)))
                    (is (= 2 (count (:results out))))
@@ -214,3 +213,22 @@
         (.then (fn [out]
                  (is (re-find #"personId is required" (:error out)))
                  (done))))))
+
+(deftest analyses-never-read-other-sources-or-incomplete-runs
+  (async done
+    (let [runs [{:id 1 :status "COMPLETED" :sourceKey "SYNPUF"}]
+          [calls restore] (with-routes!
+                           {"/cohort-characterization/1/generation" runs
+                            "/pathway-analysis/1/generation" runs
+                            "/pathway-analysis/2/generation" [{:id 2 :status "RUNNING" :sourceKey "EUNOMIA"}]
+                            "/ir/1" {:expression "{\"targetIds\":[1],\"outcomeIds\":[2]}"}
+                            "/ir/1/info" [{:executionInfo {:id {:sourceId 2} :status "COMPLETE"}}]
+                            "/source/sources" sources})
+          run (fn [kind id] ((:run gar/tool) {:analysisType kind :analysisId id} {:source-key "EUNOMIA"}))]
+      (-> (js/Promise.all #js [(run "pathway" 1) (run "pathway" 2)
+                               (run "characterization" 1) (run "incidenceRate" 1)])
+          (.then (fn [results]
+                   (is (= 4 (count results)))
+                   (doseq [r results] (is (re-find #"EUNOMIA" (:error r))))
+                   (is (not-any? #(re-find #"/(report|result)" (:path %)) @calls))
+                   (restore) (done)))))))

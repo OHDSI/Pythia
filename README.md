@@ -40,8 +40,10 @@ git clone https://github.com/OHDSI/Pythia.git
 cd Pythia
 cp .env.example .env     # put your Bedrock key in AWS_BEARER_TOKEN_BEDROCK
 npm ci && npm run e2e:assets   # builds the Pythia panel into frontend-assets/
-docker compose up -d
+sh scripts/start-stack.sh
 ```
+
+The startup script prepares the private `secrets/` directory for the trex container user on first boot and waits for Compose readiness. Existing keys stay in place.
 
 Without `frontend-assets/` the ATLAS container does not start. Run
 `npm run e2e:assets` again after changing the panel's code.

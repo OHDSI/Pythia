@@ -3,7 +3,8 @@
 // are stored in localStorage; the user can switch between them via the
 // toolbar picker without losing in-flight history.
 
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { CLIENT_SIDE_TOOLS } from './proposal-tools'
 import { Chat } from '@ai-sdk/vue'
 import {
   DefaultChatTransport,
@@ -200,45 +201,7 @@ const INDEX_KEY = 'cohort-agent-plugin.sessions.v1.index'
 const ACTIVE_KEY = 'cohort-agent-plugin.sessions.v1.active'
 const SESSION_KEY = (id: string) => `cohort-agent-plugin.session.v1.${id}`
 
-export const CLIENT_SIDE_TOOLS = new Set([
-  'add_criterion',
-  'add_criteria',
-  'set_entry_event',
-  'set_observation_window',
-  'add_exit_criterion',
-  'set_censor_event',
-  'add_inclusion_rule',
-  'save_cohort',
-  'create_standalone_concept_set',
-  'create_feature_analysis',
-  'create_characterization',
-  'create_pathway',
-  'create_incidence_rate',
-  // Edit-existing artifact tools (Phase 3 — partial-merge into open editor)
-  'update_concept_set',
-  'update_feature_analysis',
-  'update_characterization',
-  'update_pathway',
-  'update_incidence_rate',
-  // Runs a saved analysis (the Generate button). Proposal-gated like the rest.
-  'generate_analysis',
-  // The rest of the cohort model. A capability missing from this set produces
-  // no proposal card, so its tool call is never resolved — the next message
-  // then fails with AI_MissingToolResultsError and the session is dead. Keep
-  // this in lockstep with ATLAS's capability registry.
-  'add_demographic_criterion',
-  'set_event_limits',
-  'add_qualifying_criterion',
-  'set_censor_window',
-  'set_era_collapse',
-  'use_concept_set',
-  'remove_inclusion_rule',
-  'remove_entry_event',
-  // A whole Circe definition, for designs the per-part tools cannot express.
-  'set_cohort_expression',
-  // JSON Patch on the open definition: one change without restating the rest.
-  'edit_cohort_expression',
-])
+export { CLIENT_SIDE_TOOLS }
 
 // Discriminates the `AgentProposal.kind` a client-side tool call would
 // produce, WITHOUT doing the full CIRCE translation — that logic is
@@ -323,6 +286,9 @@ export const sessionSourceKey = ref<string | null>(null)
 // rather than at panel-mount time.
 export const sessionRouteContext = ref<RouteContext | null>(null)
 export const proposals = ref<Record<string, ProposalState>>({})
+export const applyingProposal = computed(() =>
+  Object.values(proposals.value).some(p => p.status === 'applying')
+)
 // Active ask_user prompts. Keyed by toolCallId so a refresh mid-question
 // can re-render the buttons without losing state.
 export const asks = ref<Record<string, AskState>>({})
@@ -407,6 +373,21 @@ function writeIndex(idx: SessionMeta[]) {
 
 function readSession(id: string): PersistedSession {
   const sess = safeRead<PersistedSession>(SESSION_KEY(id), { messages: [], proposals: {} })
+  // A reload can interrupt a host request. Don't infer success or retry it.
+  for (const proposal of Object.values(sess.proposals ?? {})) {
+    if (proposal.status !== 'applying') continue
+    proposal.status = 'accepted'
+    proposal.applyError = 'No confirmation received. Check ATLAS before retrying.'
+    for (const message of sess.messages ?? []) {
+      for (const part of message.parts ?? []) {
+        if ('toolCallId' in part && part.toolCallId === proposal.id && part.state === 'input-available') {
+          Object.assign(part, { state: 'output-available', output: {
+            decision: 'accepted', applied: false, error: proposal.applyError,
+          } })
+        }
+      }
+    }
+  }
   return {
     messages: sess.messages ?? [],
     proposals: sess.proposals ?? {},
@@ -481,6 +462,7 @@ function ensureActiveSession(): string {
 // persist at most once per PERSIST_INTERVAL_MS, and flush when the page goes.
 export const PERSIST_INTERVAL_MS = 1000
 
+let flushSession: (() => void) | undefined
 function attachPersistence(chat: Chat<UIMessage>) {
   const persistAll = () => {
     const id = activeSessionId.value
@@ -508,6 +490,8 @@ function attachPersistence(chat: Chat<UIMessage>) {
     if (timer) { clearTimeout(timer); timer = null }
     persistAll()
   }
+  flushSession = () => { if (timer) flush() }
+  // Schedule synchronously so a same-tick switch can flush pending state.
   // Throttle with a trailing write: during a long stream this still saves
   // once a second, where a debounce would wait for the stream to stop.
   const schedulePersist = () => {
@@ -524,12 +508,12 @@ function attachPersistence(chat: Chat<UIMessage>) {
     },
     // One level is enough: the SDK replaces a changed message with a new
     // object at its index, and appends new ones.
-    { deep: 1 }
+    { deep: 1, flush: 'sync' }
   )
-  watch(proposals, schedulePersist, { deep: true })
-  watch(activePlan, schedulePersist, { deep: true })
-  watch(planHistory, schedulePersist, { deep: true })
-  watch(asks, schedulePersist, { deep: true })
+  watch(proposals, schedulePersist, { deep: true, flush: 'sync' })
+  watch(activePlan, schedulePersist, { deep: true, flush: 'sync' })
+  watch(planHistory, schedulePersist, { deep: true, flush: 'sync' })
+  watch(asks, schedulePersist, { deep: true, flush: 'sync' })
   if (typeof window !== 'undefined') {
     window.addEventListener('pagehide', flush)
     document.addEventListener('visibilitychange', () => {
@@ -642,21 +626,31 @@ export function recordProposal(
   proposalTimers.set(toolCall.toolCallId, t)
 }
 
-// Called from onToolCall for every client-side proposal tool. Records the
-// proposal exactly as before; if autoApproveProposals is on, immediately
-// resolves it too — same code path a manual click takes (acceptProposal),
-// just triggered synchronously instead of waiting on the user. Does NOT
-// retroactively touch proposals already recorded before the toggle flips
-// on — this check only runs at record time.
+let autoQueue: Promise<void> | undefined
+
+// Record every proposal immediately. Serialize automatic host calls in
+// arrival order. Toggling approval later must not accept existing cards.
 export function recordAndMaybeAutoAccept(
   toolCall: { toolCallId: string; toolName: string; input: unknown },
   deps: ProposalResolver,
   groupInfo?: { groupId?: string; groupIndex?: number }
 ): void {
   recordProposal(toolCall, deps, groupInfo)
-  if (autoApproveProposals.value) {
-    void acceptProposal(toolCall.toolCallId, deps)
+  if (!autoApproveProposals.value) return
+  const id = toolCall.toolCallId
+  const proposal = proposals.value[id]
+  const apply = async () => {
+    if (proposals.value[id] !== proposal || proposal.status !== 'pending') return
+    // Leave dependent edits pending for manual review after an earlier failure.
+    if (proposal.groupId && Object.values(proposals.value).some(
+      item => item.groupId === proposal.groupId && item.applyError
+    )) return
+    await acceptProposal(id, deps)
   }
+  const current = autoQueue ? autoQueue.then(apply) : apply()
+  autoQueue = current
+  const release = () => { if (autoQueue === current) autoQueue = undefined }
+  void current.then(release, release)
 }
 
 export function resolveProposal(
@@ -680,7 +674,7 @@ export function resolveProposal(
     decision === 'accepted' && result?.failed
       ? {
           applied: false,
-          error: result.error ?? 'ATLAS could not apply this change.',
+          error: result.error || 'ATLAS could not apply this change.',
           instruction:
             `The user accepted, but ATLAS could not apply it: ${result.error ?? 'no reason given'}. ` +
             'Do not assume it took effect, and do not adopt an existing artifact found by name in its place; ' +
@@ -765,7 +759,8 @@ export async function acceptProposal(
 ): Promise<void> {
   const p = proposals.value[toolCallId]
   if (!p || p.status !== 'pending') return
-  p.status = 'accepted'
+  if (applyingProposal.value) return
+  p.status = 'applying'
   let result: { id?: number | string; name?: string; failed?: boolean; error?: string } | undefined
   if (_hostBus) {
     try {
@@ -776,12 +771,14 @@ export async function acceptProposal(
       if (applied?.applied) {
         result = { id: applied.id, name: applied.name }
         if (proposals.value[toolCallId] === p && applied.kind) markStepProgress(applied.kind, 'done')
-      } else if (applied?.applied === false) {
-        result = { failed: true, error: applied.error }
+      } else {
+        result = { failed: true, error: applied?.error }
       }
     } catch (error) {
       result = { failed: true, error: error instanceof Error ? error.message : 'ATLAS did not confirm the change.' }
     }
+  } else {
+    result = { failed: true, error: 'ATLAS is unavailable.' }
   }
   // A late host response must not resolve a different session's proposal.
   if (proposals.value[toolCallId] === p) resolveProposal(toolCallId, 'accepted', deps, result)
@@ -1137,7 +1134,7 @@ export function getChatInstance(): Chat<UIMessage> {
         // If autoApproveProposals is off, this only records — accept/reject
         // in ChatPanel calls resolveProposal, which sends the real outcome
         // as the tool-result. If auto-approve is on, recordAndMaybeAutoAccept
-        // also resolves it immediately as accepted.
+        // queues it for application in arrival order.
         return
       }
       // Built-in client tools returned above. A remaining call is either a
@@ -1170,7 +1167,18 @@ async function restoreSessionAttachments(id: string): Promise<void> {
   })
 }
 
+// Keep the SDK and its tool results on the same chat until ATLAS answers.
+function leaveSession() {
+  if (applyingProposal.value) return false
+  if (activeSessionId.value) flushSession?.()
+  autoSendSuppressed = false
+  resumeAfterDecision = false
+  disarmAutoSend()
+  return true
+}
+
 export function newChat() {
+  if (!leaveSession()) return
   clearProposalTimers()
   appliedPlanTemplateCallIds.clear()
   const id = newSessionId()
@@ -1188,7 +1196,7 @@ export function newChat() {
 }
 
 export function switchToSession(id: string) {
-  if (id === activeSessionId.value) return
+  if (id === activeSessionId.value || !leaveSession()) return
   clearProposalTimers()
   const persisted = readSession(id)
   safeWrite(ACTIVE_KEY, id)
@@ -1211,11 +1219,15 @@ export function switchToSession(id: string) {
 }
 
 export function deleteChatSession(id: string) {
+  const deletingCurrent = activeSessionId.value === id
+  if (deletingCurrent && applyingProposal.value) return
+  // Do not flush a deleted chat back into the index during the switch.
+  if (deletingCurrent) activeSessionId.value = ''
   deleteSession(id)
   void deleteAttachments(id)
   const idx = readIndex().filter(s => s.id !== id)
   writeIndex(idx)
-  if (activeSessionId.value === id) {
+  if (deletingCurrent) {
     if (idx.length > 0) {
       switchToSession(idx[0].id)
     } else {
@@ -1236,6 +1248,7 @@ export function continueChat(): void {
 }
 
 export function clearCurrentSession() {
+  if (applyingProposal.value) return
   clearProposalTimers()
   appliedPlanTemplateCallIds.clear()
   if (chatInstance) chatInstance.messages = []

@@ -37,7 +37,7 @@ async function review(panel: Locator, name: string) {
 for (const automatic of [false, true]) {
   test(
     'scripted cohort with ' + (automatic ? 'automatic' : 'manual') + ' approval',
-    async ({ page, api, sourceKey }) => {
+    async ({ page, api, sourceKey, createdCohorts }) => {
       test.setTimeout(300_000)
       const name = 'Pythia scripted ' + randomUUID()
       const reference = JSON.parse(
@@ -98,6 +98,9 @@ for (const automatic of [false, true]) {
         expect(expr.ConceptSets[0].expression.items.filter((item) => item.isExcluded)).toEqual([])
         expect(expr.ConceptSets?.[0].expression.items.map((i) => i.concept.CONCEPT_ID)).toEqual([192671])
         comparison = await api.createCohort(name + ' reference', reference)
+        // The separate API client just created a newer cohort. Its ID must
+        // never enter the browser fixture's selection or cleanup set.
+        expect((await createdCohorts()).map(c => c.id)).toEqual([id])
         for (const cid of [comparison, id]) {
           const result = await api.generateAndWait(cid, sourceKey)
           expect(result.status, result.failMessage ?? '').toMatch(/COMPLETE/i)
@@ -109,7 +112,6 @@ for (const automatic of [false, true]) {
         expect(cohortEpisodes(sourceKey, id)).toEqual(episodes)
       } finally {
         if (comparison) await api.deleteCohort(comparison)
-        for (const c of await saved()) await api.deleteCohort(c.id)
       }
     },
   )

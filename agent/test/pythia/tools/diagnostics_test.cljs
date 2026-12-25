@@ -258,3 +258,18 @@
           (.then (fn [out]
                    (is (re-find #"no completed generation for cohort id\(s\) 2" (:error out)))
                    (restore) (done)))))))
+
+(deftest generation-must-match-source-and-complete-before-interpretation
+  (async done
+    (let [[_ restore] (mock-request! (fn [_ path _]
+                                      (if (= "/source/sources" path)
+                                        [{:sourceId 2 :sourceKey "EUNOMIA"}]
+                                        [{:id {:sourceId 2} :status "RUNNING" :personCount 0}])))
+          run (fn [source] ((:run gcs/tool) {:cohortId 3 :sourceKey source} {}))]
+      (-> (js/Promise.all #js [(run "OTHER") (run "EUNOMIA")])
+          (.then (fn [[other running]]
+                   (is (nil? (:summary other)))
+                   (is (= ["EUNOMIA"] (:sources other)))
+                   (is (re-find #"RUNNING" (:interpretation running)))
+                   (is (not (re-find #"succeeded|completed" (:interpretation running))))
+                   (restore) (done)))))))

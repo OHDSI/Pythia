@@ -102,3 +102,19 @@ it('flushes on hide, normalizes the first user text and truncates only beyond 60
   expect(s.sessionIndex.value).toEqual([{ ...newer, title: 'y'.repeat(57) + '…', updatedAt: 1000 }, older])
   expect(JSON.parse(localStorage.getItem(key('b'))!).messages).toEqual(chat.messages)
 })
+
+it('restores an interrupted save as unconfirmed without retrying it', async () => {
+  const part = { type: 'tool-save_cohort', toolCallId: 'save', state: 'input-available', input: {} }
+  localStorage.setItem(
+    key('b'),
+    JSON.stringify({
+      messages: [{ id: 'reply', role: 'assistant', parts: [part] }],
+      proposals: { save: { id: 'save', toolName: 'save_cohort', status: 'applying', args: {} } },
+    }),
+  )
+  const s = await import('../src/chat-session')
+  const chat = s.getChatInstance()
+  expect(s.proposals.value.save.applyError).toContain('No confirmation')
+  expect(s.applyingProposal.value).toBe(false)
+  expect(chat.messages[0].parts[0]).toMatchObject({ state: 'output-available', output: { applied: false } })
+})

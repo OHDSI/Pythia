@@ -64,14 +64,6 @@ export class WebApi {
     return this.req<CohortSummary[]>('/cohortdefinition/')
   }
 
-  async maxCohortId(): Promise<number> {
-    return (await this.cohorts()).reduce((m, c) => Math.max(m, c.id), 0)
-  }
-
-  async cohortsAfter(id: number): Promise<CohortSummary[]> {
-    return (await this.cohorts()).filter(c => c.id > id).sort((a, b) => a.id - b.id)
-  }
-
   async expression(id: number): Promise<CohortExpression> {
     const def = await this.req<{ expression: string | CohortExpression }>(`/cohortdefinition/${id}`)
     return typeof def.expression === 'string' ? JSON.parse(def.expression) : def.expression
