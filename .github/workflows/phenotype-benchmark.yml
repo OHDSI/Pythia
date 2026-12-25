@@ -1,0 +1,67 @@
+name: Phenotype benchmark
+on:
+  pull_request:
+    branches: [main, develop, 'eval/**']
+  schedule:
+    - cron: '27 2 * * *'
+  workflow_dispatch:
+    inputs:
+      suite:
+        type: choice
+        options: [sample, fidelity, edits]
+        default: sample
+permissions:
+  contents: read
+
+jobs:
+  library:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: python3 benchmark/prepare.py
+      - run: node --test benchmark/*.test.mjs
+      - run: npx vitest run --config benchmark/vitest.config.mjs
+      - run: node benchmark/mutations.mjs
+      - if: always() && hashFiles('benchmark/runs/mutations.json') != ''
+        run: node benchmark/dashboard.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: structural-scorecard
+          path: benchmark/runs/dashboard/
+
+  atlas:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        shard: ${{ fromJSON(inputs.suite == 'edits' && '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32]' || (github.event_name == 'schedule' || inputs.suite == 'fidelity') && '[1,2,3,4,5,6,7,8]' || '[1]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/benchmark-stack
+      - name: Replay ATLAS scenarios
+        env:
+          SUITE: ${{ inputs.suite || (github.event_name == 'schedule' && 'fidelity' || 'sample') }}
+          SHARD: ${{ matrix.shard }}
+          COUNT: ${{ strategy.job-total }}
+        run: |
+          if [ "$SUITE" = sample ]; then
+            SAMPLE_SIZE=1 npx playwright test -c benchmark/playwright.config.ts 'edits|fidelity'
+          else
+            npx playwright test -c benchmark/playwright.config.ts "$SUITE" --shard="$SHARD/$COUNT"
+          fi
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: persistence-${{ matrix.shard }}
+          path: benchmark/runs/browser.xml
+      - if: always()
+        run: docker compose down -v

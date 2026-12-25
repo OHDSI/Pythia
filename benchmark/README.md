@@ -92,3 +92,36 @@ free. Estimates exclude caching discounts and internal calls hidden by the
 provider. JSON checkpoints contain aggregate measurements, not patient rows.
 Reproducibility requires every observed repeat to pass with identical
 normalized definition hashes. A single run cannot establish stability.
+
+## CI and dashboard
+
+The Phenotype benchmark workflow checks the library, panel, mutations and
+sample browser edits on pull requests. Nightly fidelity uses eight isolated
+stacks. The full edit matrix is available via workflow dispatch (32 shards).
+Run `node benchmark/dashboard.mjs benchmark/runs [previous/scorecard.json]`
+to write Markdown and JSON under benchmark/runs/dashboard. Local runs
+should use a fresh runs directory per comparison, preserving the previous
+scorecard separately. The report shows per-model and per-group metrics,
+including separate prompt sources, clinical domains and library status.
+Regressions compare previously passing cases on the same source key, model,
+library, mode, case, origin and repetition. Ensure the source dataset and
+vocabulary revision are unchanged when comparing results.
+
+The separate Phenotype model comparison workflow is opt-in. Configure
+AWS_BEARER_TOKEN_BEDROCK as a repository secret, PHENOTYPE_MAX_REQUESTS as
+a positive repository variable and PHENOTYPE_MODELS as a JSON array. Each
+object needs an id (full BAO_AGENT_MODEL_SPEC) and numeric input and output
+rates in USD per million tokens. Each model and mode gets its own isolated
+stack and request limit. For example two models, two modes and a limit of
+60 allow up to 240 chat requests per scheduled run. Re-running a GitHub job
+uses a fresh filesystem and a new allowance.
+
+Daily runs rotate two cases per mode, Sunday runs ten, and the first
+day of each month includes sixteen per mode and retired controls. For full
+coverage, dispatch size=all and use explicit shards such as 1/32 through
+32/32, keeping the seed fixed. Choose three or five repeats to compare
+reproducibility before releases. The dashboard reads the preceding available
+branch scorecard, retains up to 100 summary rows and fails on newly regressed
+matched cases. Missing live results must never be interpreted as a model pass.
+Only aggregate metrics are uploaded by the live workflow. The local test
+output can contain detailed traces and should stay on a disposable demo.
