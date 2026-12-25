@@ -39,13 +39,16 @@ export function* edits(ref) {
   // An additional exclusion for any prior diabetes diagnosis, using a new local set.
   const id = Math.max(-1, ...ref.ConceptSets.map(c => c.id)) + 1
   const set = { id, name: 'Diabetes', expression: { items: [
-    { concept: { CONCEPT_ID: 201820, CONCEPT_NAME: 'Diabetes mellitus', DOMAIN_ID: 'Condition', VOCABULARY_ID: 'SNOMED', CONCEPT_CODE: '73211009', STANDARD_CONCEPT: 'S' },
+    { concept: { CONCEPT_ID: 201820, CONCEPT_NAME: 'Diabetes mellitus', DOMAIN_ID: 'Condition', VOCABULARY_ID: 'SNOMED', CONCEPT_CODE: '73211009',
+        STANDARD_CONCEPT: 'S', STANDARD_CONCEPT_CAPTION: 'Standard', INVALID_REASON: 'V',
+        INVALID_REASON_CAPTION: 'Valid', CONCEPT_CLASS_ID: 'Clinical Finding' },
       includeDescendants: true, isExcluded: false, includeMapped: false },
   ] } }
   const rule = { name: 'No earlier diabetes', expression: { Type: 'ALL', Groups: [],
     DemographicCriteriaList: [], CriteriaList: [{
       Criteria: { ConditionOccurrence: { CodesetId: id } },
       StartWindow: { Start: { Coeff: -1 }, End: { Coeff: -1, Days: 1 } },
+      RestrictVisit: false, IgnoreObservationPeriod: false,
       Occurrence: { Type: 0, Count: 0, IsDistinct: false },
     }] } }
   const expected = structuredClone(ref)
