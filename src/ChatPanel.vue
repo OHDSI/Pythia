@@ -26,6 +26,7 @@ import {
   proposals,
   resolveProposal,
   sessionIndex,
+  captureProposalContext,
   sessionRouteContext,
   sessionSourceKey,
   sessionToken,
@@ -616,6 +617,7 @@ async function send(text: string) {
     // Complete unresolved tool calls before sending a typed reply.
     await dismissPendingProposals(chat)
     if (!await waitForSendSlot(version) || version !== draftVersion) return
+    captureProposalContext(ctx)
     sessionSourceKey.value = ctx.sourceKey
     sessionRouteContext.value = ctx.routeContext ?? null
     for (const a of Object.values(asks.value)) {
@@ -704,6 +706,7 @@ async function onContinue() {
   await withSendSlot(async version => {
     const ctx = await getShellContext(props.messageBus)
     if (!await waitForSendSlot(version) || version !== draftVersion) return
+    captureProposalContext(ctx)
     sessionSourceKey.value = ctx.sourceKey
     sessionRouteContext.value = ctx.routeContext ?? null
     continueChat()

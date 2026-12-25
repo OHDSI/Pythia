@@ -151,6 +151,8 @@ export interface ProposalState {
   id: string
   toolName: string
   args: ProposalArgs
+  // Captured before sending. Null means ATLAS could not identify the editor.
+  editorSnapshot?: string | null
   // 'dismissed' = the user typed a chat message instead of deciding. The tool
   // call still has to be resolved (see dismissPendingProposals) or the next
   // request carries a tool call with no result and the SDK aborts the session.

@@ -11,7 +11,7 @@ import {
   lastAssistantMessageIsCompleteWithToolCalls,
   type UIMessage,
 } from 'ai'
-import type { ArtifactKind, RouteContext } from './shell-bridge'
+import { getShellContext, type ShellContext, type ArtifactKind, type RouteContext } from './shell-bridge'
 import type { MessageBus } from './main'
 import type { AskState, Plan, PlanStepStatus, ProposalState } from './types'
 import {
@@ -45,6 +45,26 @@ let hostApplyProposal: ((p: unknown) => void) | null = null
 export function setHostBridge(opts: { bus: MessageBus; applyProposal: (p: unknown) => void }) {
   _hostBus = opts.bus
   hostApplyProposal = opts.applyProposal
+}
+
+// Keep the turn's editor separate from the panel's most recent mount.
+// Reopening the panel on another cohort must never retarget pending edits.
+let turnEditor: string | null | undefined
+
+function editorIdentity(ctx: ShellContext) {
+  const route = ctx.routeContext
+  return JSON.stringify([ctx.sourceKey, route?.routeName, route?.routeParams, ctx.route,
+    route?.artifact?.kind, route?.artifact?.id, ctx.cohort?.id, ctx.conceptSet?.id])
+}
+
+function editorSnapshot(ctx: ShellContext): string | null {
+  if (!ctx.routeContext && !ctx.route && !ctx.cohort && !ctx.conceptSet) return null
+  // Include revision fields supplied by newer hosts and summaries from older ones.
+  return JSON.stringify([ctx.sourceKey, ctx.routeContext, ctx.route, ctx.cohort, ctx.conceptSet])
+}
+
+export function captureProposalContext(ctx: ShellContext) {
+  turnEditor = editorSnapshot(ctx)
 }
 
 export interface LastNavigation {
@@ -156,6 +176,9 @@ export async function handleNavigateTool(
     return
   }
 
+  if (_hostBus && turnEditor !== undefined) {
+    captureProposalContext(await getShellContext(_hostBus))
+  }
   const toName = args.view as string
   const reason = typeof args.reason === 'string' ? args.reason : undefined
 
@@ -375,6 +398,8 @@ function readSession(id: string): PersistedSession {
   const sess = safeRead<PersistedSession>(SESSION_KEY(id), { messages: [], proposals: {} })
   // A reload can interrupt a host request. Don't infer success or retry it.
   for (const proposal of Object.values(sess.proposals ?? {})) {
+    // Legacy sessions predate editor binding. Require a new proposal.
+    if (proposal.status === 'pending' && proposal.editorSnapshot === undefined) proposal.editorSnapshot = null
     if (proposal.status !== 'applying') continue
     proposal.status = 'accepted'
     proposal.applyError = 'No confirmation received. Check ATLAS before retrying.'
@@ -601,6 +626,7 @@ export function recordProposal(
     id: toolCall.toolCallId,
     toolName: toolCall.toolName,
     args: (toolCall.input ?? {}) as ProposalState['args'],
+    editorSnapshot: turnEditor,
     status: 'pending',
     groupId,
     groupIndex,
@@ -764,12 +790,32 @@ export async function acceptProposal(
   let result: { id?: number | string; name?: string; failed?: boolean; error?: string } | undefined
   if (_hostBus) {
     try {
+      const expected = p.editorSnapshot
+      const before = expected ? await getShellContext(_hostBus) : null
+      if (expected !== undefined) {
+        if (!before || expected !== editorSnapshot(before)) {
+          throw new Error('ATLAS editor or source changed or could not be verified. Check the open cohort and request a new proposal.')
+        }
+        if (proposals.value[toolCallId] !== p) return
+      }
       const applied = await _hostBus.request<CapabilityApplyResult>('capability.apply', {
         name: p.toolName,
         args: p.args,
       })
       if (applied?.applied) {
         result = { id: applied.id, name: applied.name }
+        if (before) {
+          // An accepted edit changes the editor summary. Advance only its
+          // own batch, leaving unrelated pending proposals bound as before.
+          const after = await getShellContext(_hostBus)
+          const next = editorIdentity(before) === editorIdentity(after) ? editorSnapshot(after) : null
+          if (proposals.value[toolCallId] !== p) return
+          turnEditor = next
+          for (const other of Object.values(proposals.value)) {
+            if (p.groupId && other.groupId === p.groupId && other.status === 'pending' &&
+                other.editorSnapshot === expected) other.editorSnapshot = next
+          }
+        }
         if (proposals.value[toolCallId] === p && applied.kind) markStepProgress(applied.kind, 'done')
       } else {
         result = { failed: true, error: applied?.error }
@@ -1179,6 +1225,7 @@ function leaveSession() {
 
 export function newChat() {
   if (!leaveSession()) return
+  turnEditor = undefined
   clearProposalTimers()
   appliedPlanTemplateCallIds.clear()
   const id = newSessionId()
@@ -1199,6 +1246,7 @@ export function switchToSession(id: string) {
   if (id === activeSessionId.value || !leaveSession()) return
   clearProposalTimers()
   const persisted = readSession(id)
+  turnEditor = null
   safeWrite(ACTIVE_KEY, id)
   activeSessionId.value = id
   proposals.value = persisted.proposals
