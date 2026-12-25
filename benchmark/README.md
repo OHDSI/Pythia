@@ -11,3 +11,13 @@ Complexity is a sampling heuristic. Multiple rules, nested temporal criteria,
 censoring or over 100 concept items qualify as complex. Other tagged or
 single-rule designs are intermediate. All others are simple. Use all statuses
 for software fidelity. Only Accepted denotes library acceptance.
+
+## Fidelity
+
+Run `npm ci` and `npx vitest run --config benchmark/vitest.config.mjs`
+to pass all definitions through panel approval with a recording host.
+With the disposable demo stack and Chromium installed, run
+`npx playwright test -c benchmark/playwright.config.ts fidelity` to verify
+real ATLAS persistence. Use SAMPLE_SIZE and SEED for a smaller stratified
+sample or Playwright --shard=1/8 on isolated stacks. Browser runs reuse
+the existing harness's scoped cleanup and URL environment variables.
