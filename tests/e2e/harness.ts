@@ -1,6 +1,7 @@
 import { test as base, expect } from '@playwright/test'
 import { PythiaPanel, type DriveResult } from './pythia-driver'
-import { ChatTrace } from './trace'
+import { PROPOSAL_TOOLS } from './checks'
+import { ChatTrace, decisionOf } from './trace'
 import { WebApi, type CohortExpression, type CohortSummary } from './webapi'
 
 // Shared setup for the e2e scenarios: a WebAPI client, and `build(prompt)`,
@@ -61,9 +62,12 @@ export const test = base.extend<Fixtures>({
         await testInfo.attach('trace.json', { body: JSON.stringify(trace, null, 2), contentType: 'application/json' })
       }
       await testInfo.attach('transcript.txt', { body: run.transcript, contentType: 'text/plain' })
+      const edits = trace.ordered().filter(c => PROPOSAL_TOOLS.has(c.name))
+      const accepted = edits.filter(c => (c.output as { decision?: string } | undefined)?.decision === 'accepted')
+      const applied = accepted.filter(c => decisionOf(c) === 'accepted')
       testInfo.annotations.push({
         type: 'metrics',
-        description: `requests=${trace.requests} toolCalls=${trace.calls.size} questions=${run.questionsAnswered} nudges=${run.nudgesSent}`,
+        description: `requests=${trace.requests} toolCalls=${trace.calls.size} accepted=${accepted.length} applied=${applied.length} questions=${run.questionsAnswered} nudges=${run.nudgesSent}`,
       })
       return { cohort: await latest(), trace, run }
     })

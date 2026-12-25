@@ -68,6 +68,7 @@ test.describe('conversation checks', () => {
   })
 
   const bad: [string, () => ChatTrace, RegExp][] = [
+    ['a lookup with no proposals', () => conversation(search, []), /never proposed a change/],
     ['an ungrounded concept id', () => conversation(
       [...search, call('p1', 'set_entry_event', { ...entry, conceptId: 4000001 }), call('p2', 'save_cohort', {})],
       [clientResult('p1', 'set_entry_event', {}, accepted), clientResult('p2', 'save_cohort', {}, accepted)],
@@ -166,15 +167,24 @@ test.describe('reference comparison', () => {
   const uti = JSON.parse(readFileSync(fileURLToPath(new URL('./fixtures/phenotype-library/1186.json', import.meta.url)), 'utf8')) as CohortExpression
   const episodic = { minRecall: 1, minPrecision: 1, minPersonJaccard: 0.95, minStartJaccard: 0.95, minEpisodeJaccard: 0.95 }
 
-  test('pass every complex reference against itself', async ({ api, sourceKey }) => {
-    for (const id of [1182, 1186, 1197, 1263]) {
+  test('reject failed generation before comparing empty patient sets', async ({ api, sourceKey }) => {
+    const built = await saved(api, pharyngitis)
+    try {
+      api.generateAndWait = async () => ({ status: 'FAILED', personCount: null, isValid: false, failMessage: 'synthetic failure' })
+      await expect(compareToReference(api, sourceKey, built, { id: 327, name: 'Pharyngitis', expr: pharyngitis }, thresholds, strict))
+        .rejects.toThrow(/Generation failed.*synthetic failure/)
+    } finally { await api.deleteCohort(built.id) }
+  })
+
+  for (const id of [368, 417, 533, 1182, 1186, 1197, 1263, 1285]) {
+    test(`pass library phenotype ${id} against itself`, async ({ api, sourceKey }) => {
       const expr = JSON.parse(readFileSync(fileURLToPath(new URL(`./fixtures/phenotype-library/${id}.json`, import.meta.url)), 'utf8')) as CohortExpression
       const built = await saved(api, expr)
       try {
         await compareToReference(api, sourceKey, built, { id, name: `#${id}`, expr }, { ...episodic, matchLogic: true }, strict)
       } finally { await api.deleteCohort(built.id) }
-    }
-  })
+    })
+  }
 
   test('fail a cohort that drops the washout window', async ({ api, sourceKey }) => {
     // On Eunomia no UTI repeats within 30 days, so the generated episodes are

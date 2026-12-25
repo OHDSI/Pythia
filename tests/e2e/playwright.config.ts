@@ -22,11 +22,12 @@ export default defineConfig({
     ['./scorecard-reporter.ts'],
   ],
   use: {
+    launchOptions: { executablePath: process.env.PYTHIA_CHROMIUM },
     baseURL: process.env.PYTHIA_E2E_ATLAS_URL || 'https://localhost',
     ignoreHTTPSErrors: true, // Caddy's `tls internal` dev certificate
     viewport: { width: 1600, height: 1000 },
     trace: 'retain-on-failure',
-    video: 'retain-on-failure',
+    video: process.env.PYTHIA_CHROMIUM ? 'off' : 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
 })

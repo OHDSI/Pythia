@@ -31,7 +31,7 @@ export default class ScorecardReporter implements Reporter {
 
   onTestEnd(test: TestCase, result: TestResult) {
     const file = test.location.file.split('/').pop() ?? ''
-    if (file.includes('selftest')) return
+    if (file.includes('selftest') || file.includes('scripted')) return
     const notes = (type: string) => result.annotations.filter(a => a.type === type).map(a => a.description ?? '')
     const score = notes('score').at(-1)
     // A retry replaces the earlier attempt: the row shows the final one.
@@ -53,6 +53,7 @@ export default class ScorecardReporter implements Reporter {
     if (!rows.length) return
     const passed = rows.filter(r => r.outcome === 'passed' || r.outcome === 'flaky').length
     const card = {
+      phenotypeLibrary: 'v3.37.0',
       generatedAt: new Date().toISOString(),
       status: result.status,
       source: process.env.PYTHIA_E2E_SOURCE_KEY ?? 'default CDM source',
@@ -67,7 +68,7 @@ export default class ScorecardReporter implements Reporter {
     const md = [
       `## Pythia cohort scorecard`,
       ``,
-      `${passed}/${rows.length} scenarios passed · source ${card.source} · model ${card.model}${card.commit ? ` · ${card.commit.slice(0, 7)}` : ''}`,
+      `${passed}/${rows.length} scenarios passed · source ${card.source} · fixtures ${card.phenotypeLibrary} · model ${card.model}${card.commit ? ` · ${card.commit.slice(0, 7)}` : ''}`,
       ``,
       ...(scored.length ? [
         `### Against OHDSI Phenotype Library references`,

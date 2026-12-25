@@ -42,6 +42,8 @@ export function expectHealthyConversation(
   const failed = calls.filter(c => c.side === 'server' && c.error)
   e(failed.map(c => `${fmt(c)} -> ${c.error}`), 'server tools failed').toEqual([])
 
+  e(proposals.length, 'the agent never proposed a change').toBeGreaterThan(0)
+
   // Every proposal was answered, accepted, and actually applied by ATLAS.
   const unresolved = proposals.filter(c => c.output === undefined && !c.error)
   e(unresolved.map(fmt), 'proposals left without a result').toEqual([])
@@ -215,14 +217,19 @@ export async function compareToReference(
 
   // Same people? Generate the reference next to the built cohort and compare.
   if (!resultsDbAvailable(sourceKey)) {
+    if (!soft) throw new Error('Cannot compare patients without access to the results database')
     test.info().annotations.push({ type: 'note', description: 'results table not reachable; person-level comparison skipped' })
     record()
     return
   }
   const refId = await api.createCohort(`e2e reference ${reference.id} ${Date.now()}`, reference.expr)
   try {
-    await api.generateAndWait(refId, sourceKey)
-    await api.generateAndWait(built.id, sourceKey)
+    for (const id of [refId, built.id]) {
+      const generation = await api.generateAndWait(id, sourceKey)
+      if (!/^COMPLETE(D)?$/i.test(generation.status)) {
+        throw new Error(`Generation failed for cohort ${id}: ${generation.failMessage ?? generation.status}`)
+      }
+    }
     const a = cohortSubjects(sourceKey, built.id)
     const b = cohortSubjects(sourceKey, refId)
     const j = jaccard(a, b)
