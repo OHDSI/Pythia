@@ -30,6 +30,7 @@
         match (some #(when (= source-key (info-source-key % key-by-id)) %) arr)]
     (when match
       {:source-key (info-source-key match key-by-id)
+       :valid (:isValid match)
        :status (or (:status match) (:executionStatus match))
        :start-time (or (:startTime match) (:startDate match))
        :end-time (or (:endTime match) (:endDate match))
@@ -58,6 +59,10 @@
                  (nil? summary)
                  {:cohortId cohort-id :note (str "no generation found for source " source-key)
                   :sources (mapv #(info-source-key % key-by-id) info)}
+
+                 (false? (:valid summary))
+                 {:cohortId cohort-id :sourceKey source-key
+                  :error "Generation is invalid. Regenerate this cohort before interpreting counts."}
 
                  :else
                  {:cohortId cohort-id

@@ -2,6 +2,7 @@
   "Tests for the tools that read generated results: characterization and
    incidence rate (get_analysis_results), cohort samples and patient profiles."
   (:require [cljs.test :refer [deftest is async]]
+            [pythia.tools.get-cohort-generation-summary :as gen]
             [pythia.webapi :as webapi]
             [pythia.tools.get-analysis-results :as gar]
             [pythia.tools.get-cohort-samples :as gcs]
@@ -58,7 +59,7 @@
                    (let [[c20 c16] (get-in out [:summary :cohorts])]
                      (is (= "SYNPUF" (:sourceKey out)))
                      (is (= [20 16] [(:cohortId c20) (:cohortId c16)]))
-                     (is (= ["Glipizide tutorial" 100] [(:name c20) (:persons c20)]))
+                     (is (= ["Glipizide tutorial" 100] [(:name c20) (:current-persons c20)]))
                      (is (= [{:covariate "MALE" :count 30 :pct 30} {:covariate "FEMALE" :count 70 :pct 70}]
                             (get-in c20 [:analyses "DemographicsGender"])))
                      (is (= 3 (:median (first (get-in c20 [:analyses "CharlsonIndex"])))))
@@ -231,4 +232,36 @@
                    (is (= 4 (count results)))
                    (doseq [r results] (is (re-find #"EUNOMIA" (:error r))))
                    (is (not-any? #(re-find #"/(report|result)" (:path %)) @calls))
+                   (restore) (done)))))))
+
+(deftest execution-prevalence-survives-regeneration
+  (let [row (nth cc-rows 3)
+        summary (gar/summarise-characterization
+                 [row (assoc row :covariateId 2 :count 100 :avg 1)
+                  (assoc row :covariateId 2 :cohortId 16 :count 0 :avg 0)]
+                 {:names {} :sizes {20 50 16 50} :top-n 10})]
+    (is (= 90 (get-in summary [:cohorts 0 :analyses "ConditionGroupEraLongTerm" 1 :pct])))
+    (is (true? (get-in summary [:largest-differences :covariates 0 :complete-separation])))))
+
+(deftest invalid-generation-with-complete-status
+  (async done
+    (let [[_ restore] (with-routes! (assoc-in cc-routes ["/cohortdefinition/20/info" 0 :isValid] false))]
+      (-> (gen/run {:cohortId 20 :sourceKey "SYNPUF"} {})
+          (.then (fn [out]
+                   (is (re-find #"invalid" (:error out)))
+                   (is (nil? (:summary out)))
+                   (restore) (done)))))))
+
+(deftest incidence-batches-preserve-all-pairs
+  (async done
+    (let [[_ restore] (with-routes!
+                       {"/ir/2" {:expression "{\"targetIds\":[1,2,3,4],\"outcomeIds\":[5,6,7,8]}"}
+                        "/ir/2/info" [{:executionInfo {:id {:sourceId 2} :status "COMPLETE"}}]
+                        "/source/sources" sources
+                        "/ir/2/report/SYNPUF" {:summary {:cases 7 :totalPersons 10 :timeAtRisk 5}}})]
+      (-> (gar/run {:analysisType "incidenceRate" :analysisId 2 :sourceKey "SYNPUF"} {})
+          (.then (fn [out]
+                   (is (= (vec (for [t (range 1 5) o (range 5 9)] [t o]))
+                          (mapv (fn [r] [(get-in r [:target :id]) (get-in r [:outcome :id])]) (:results out))))
+                   (is (= 7 (:cases (last (:results out)))))
                    (restore) (done)))))))
