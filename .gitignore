@@ -46,3 +46,7 @@ figures/*.gif
 .stryker-tmp/
 reports/mutation/
 reports/stryker-incremental.json
+
+# Generated benchmark inputs and reports
+/benchmark/cache/
+/benchmark/runs/
