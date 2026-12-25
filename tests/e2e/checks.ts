@@ -4,15 +4,8 @@ import { allConceptIds, codesetItems, type CohortExpression, type WebApi } from 
 import { cohortLogic, compareLogic } from './logic'
 import { cohortEpisodes, cohortSubjects, episodeStarts, jaccard, resultsDbAvailable } from './results-db'
 
-// Client-side tools that change the open artifact. Mirrors CLIENT_SIDE_TOOLS in
-// src/chat-session.ts minus the ones that do not edit (navigate, ask).
-export const PROPOSAL_TOOLS = new Set([
-  'add_criterion', 'add_criteria', 'set_entry_event', 'set_observation_window', 'add_exit_criterion',
-  'set_censor_event', 'add_inclusion_rule', 'save_cohort', 'create_standalone_concept_set',
-  'add_demographic_criterion', 'set_event_limits', 'add_qualifying_criterion', 'set_censor_window',
-  'set_era_collapse', 'use_concept_set', 'remove_inclusion_rule', 'remove_entry_event', 'generate_analysis',
-  'update_concept_set', 'set_cohort_expression',
-])
+import { CLIENT_SIDE_TOOLS as PROPOSAL_TOOLS } from '../../src/proposal-tools'
+export { PROPOSAL_TOOLS }
 
 // Tools whose output can legitimately be the source of a concept id.
 const LOOKUP_TOOLS = new Set([

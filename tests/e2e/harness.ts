@@ -19,6 +19,7 @@ export interface Built {
 interface Fixtures {
   api: WebApi
   sourceKey: string
+  createdCohorts: () => Promise<CohortSummary[]>
   build: (prompt: string) => Promise<Built>
 }
 
@@ -27,13 +28,44 @@ export const test = base.extend<Fixtures>({
 
   sourceKey: async ({ api }, use) => { await use(await api.sourceKey()) },
 
-  build: async ({ page, api, sourceKey }, use, testInfo) => {
-    const baseline = await api.maxCohortId()
+  // Only successful creates observed on this page confer ownership. A
+  // concurrent WebAPI user can create a higher ID at any time.
+  createdCohorts: async ({ page, api, baseURL }, use, testInfo) => {
+    const baseline = new Set((await api.cohorts()).map(c => c.id))
+    const origin = new URL(baseURL!).origin
+    const creates: Promise<CohortSummary | undefined>[] = []
+    page.on('response', response => {
+      const url = new URL(response.url())
+      if (url.origin !== origin || !/\/WebAPI\/cohortdefinition\/?$/.test(url.pathname)) return
+      if (response.request().method() !== 'POST' || !response.ok()) return
+      creates.push(response.json().then(({ id, name }) => {
+        if (Number.isSafeInteger(id) && id > 0 && !baseline.has(id)) return { id, name }
+      }).catch(() => undefined))
+    })
+    const owned = async () => {
+      const byId = new Map<number, CohortSummary>()
+      for (const c of await Promise.all(creates)) {
+        if (c) byId.set(c.id, c)
+      }
+      if (!byId.size) return []
+      // The browser and direct WebAPI URLs are configured independently.
+      // Require the same name and ID before using the API for cleanup.
+      const listed = new Map((await api.cohorts()).map(c => [c.id, c.name]))
+      return [...byId.values()].filter(c => c.name && listed.get(c.id) === c.name)
+    }
+    await use(owned)
+    for (const c of await owned()) {
+      await testInfo.attach(`cohort-${c.id}.json`, {
+        body: JSON.stringify({ ...c, expression: await api.expression(c.id).catch(() => null) }, null, 2),
+        contentType: 'application/json',
+      })
+      if (!process.env.PYTHIA_E2E_KEEP) await api.deleteCohort(c.id)
+    }
+  },
 
-    // The newest cohort saved since the test started that has an index event.
-    // An earlier save in the same chat is superseded by a later one.
+  build: async ({ page, api, sourceKey, createdCohorts }, use, testInfo) => {
     const latest = async () => {
-      for (const c of (await api.cohortsAfter(baseline)).reverse()) {
+      for (const c of (await createdCohorts()).reverse()) {
         const expr = await api.expression(c.id).catch(() => undefined)
         if (expr?.PrimaryCriteria?.CriteriaList?.length) return { ...c, expr }
       }
@@ -71,14 +103,6 @@ export const test = base.extend<Fixtures>({
       })
       return { cohort: await latest(), trace, run }
     })
-
-    for (const c of await api.cohortsAfter(baseline)) {
-      await testInfo.attach(`cohort-${c.id}.json`, {
-        body: JSON.stringify({ ...c, expression: await api.expression(c.id).catch(() => null) }, null, 2),
-        contentType: 'application/json',
-      })
-      if (!process.env.PYTHIA_E2E_KEEP) await api.deleteCohort(c.id)
-    }
   },
 })
 

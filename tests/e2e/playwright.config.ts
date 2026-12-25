@@ -6,8 +6,7 @@ import { defineConfig } from '@playwright/test'
 export default defineConfig({
   testDir: '.',
   testMatch: /.*\.e2e\.ts$/,
-  // Scenarios find "their" cohort as the newest one saved since they started,
-  // so they must not overlap.
+  // Bound concurrent generation load on the shared demo database.
   workers: 1,
   fullyParallel: false,
   // One agent build is several minutes of model time.
