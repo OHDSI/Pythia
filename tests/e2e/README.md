@@ -119,9 +119,15 @@ Environment variables: `PYTHIA_E2E_ATLAS_URL` (default `https://localhost`),
 `PYTHIA_E2E_WEBAPI_URL` (default `http://localhost:8080/WebAPI`),
 `PYTHIA_E2E_SOURCE_KEY` (default: the first CDM source),
 `PYTHIA_E2E_COMPOSE_PROJECT` (default `atlas3-trex`; the person-level check
-reads the results table through `docker compose exec`, and is skipped with a
-note when that fails), and `ATLAS_USER` / `ATLAS_PASS` (default `admin` /
+reads the results table through `docker compose exec`), and `ATLAS_USER` / `ATLAS_PASS` (default `admin` /
 `admin`).
+
+Reference scenarios require patient and episode evidence. An unavailable
+results database, an explicitly invalid generation, or a reference with no
+patients or episodes makes the comparison **inconclusive**. This fails the
+test and excludes it from the pass count. The scorecard JSON includes the
+reason. A built cohort with no patients against a populated reference scores
+zero patient overlap.
 
 CI runs the suite nightly in the `cohort-e2e` job of
 `.github/workflows/agent-evals.yml`.
