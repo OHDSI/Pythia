@@ -1,0 +1,21 @@
+export default {
+  testRunner: 'vitest',
+  vitest: { configFile: 'vitest.mutation.mjs' },
+  mutate: ['src/{chat-session,plan-state,locate-group,browser-tool-registry}.ts'],
+  ignorePatterns: [
+    '**',
+    '!src/**',
+    '!agent/plugin/agent/reserved-tool-names.ts',
+    '!tests/**/*.spec.ts',
+    '!tests/ui.ts',
+    '!vite.config.mjs',
+    '!vitest.mutation.mjs',
+    '!package.json',
+    '!tsconfig*.json',
+  ],
+  reporters: ['clear-text', 'progress', 'html', 'json'],
+  coverageAnalysis: 'perTest',
+  ignoreStatic: true,
+  concurrency: 2,
+  thresholds: { high: 80, low: 70, break: 70 },
+}

@@ -1,40 +1,98 @@
 name: CI
-
 on:
   push:
     branches: [main, develop]
   pull_request:
     branches: [main, develop]
 
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
         with:
-          node-version: '24.x'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Type check
-        run: npm run type-check
-
-      - name: Run unit tests
-        run: npm test
-
-      - name: Build plugin
-        run: npm run build
-
-      - name: Upload build artifact
-        if: success()
-        uses: actions/upload-artifact@v4
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run type-check
+      - run: npm run test:assertions
+      - run: npm run test:coverage
+      - name: Check changed lines and compare with the base branch
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          reference="$RUNNER_TEMP/pythia-base"
+          git worktree add --detach "$reference" "$BASE"
+          if (cd "$reference" && node -e "process.exit(require('./package.json').scripts['test:coverage'] ? 0 : 1)"); then
+            (cd "$reference" && npm ci && npm run test:coverage)
+            node scripts/coverage-change.mjs "$BASE" "$reference/coverage/coverage-summary.json"
+          else
+            node scripts/coverage-change.mjs "$BASE"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: panel-coverage
+          path: coverage/
+          if-no-files-found: error
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
         with:
           name: pythia-plugin-dist
           path: dist/
+
+  agent:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+          cache-dependency-path: agent/shadow-cljs.edn
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: agent/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  deterministic-stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci && npm run e2e:assets
+      - run: npx playwright install --with-deps chromium
+      - name: Start the demo without model credentials
+        run: |
+          cp .env.example .env
+          docker compose up -d --wait --wait-timeout 600
+          curl --retry 12 --retry-delay 5 --retry-all-errors -kfsS https://localhost/WebAPI/info
+          docker compose exec -T atlas3-webapi curl --retry 30 --retry-delay 5 --retry-all-errors -fsS http://127.0.0.1:8001/trex/api/ready
+      - run: npm run test:stack
+      - if: failure()
+        run: docker compose ps -a
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-cohort-checks
+          path: tests/e2e/test-results/junit.xml
+      - if: always()
+        run: docker compose down -v
