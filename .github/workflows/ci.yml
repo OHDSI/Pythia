@@ -84,7 +84,7 @@ jobs:
       - name: Start the demo without model credentials
         run: |
           cp .env.example .env
-          sh scripts/start-ci-stack.sh
+          sh scripts/start-stack.sh
           curl --retry 12 --retry-delay 5 --retry-all-errors -kfsS https://localhost/WebAPI/info
           docker compose exec -T atlas3-webapi curl --retry 30 --retry-delay 5 --retry-all-errors -fsS http://127.0.0.1:8001/trex/api/ready
       - run: npm run test:stack

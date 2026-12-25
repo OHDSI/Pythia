@@ -33,7 +33,7 @@ Use the disposable demo database. Build the plugin before starting Compose so th
 ```sh
 npm run e2e:assets
 npx playwright install chromium
-docker compose up -d --wait
+sh scripts/start-stack.sh
 npm run test:stack
 npm run test:e2e -- scripted --repeat-each=10 --retries=0
 ```
