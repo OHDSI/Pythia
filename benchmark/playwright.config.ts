@@ -7,5 +7,5 @@ export default defineConfig({
   testMatch: /\.benchmark\.ts$/,
   retries: 0,
   outputDir: 'runs/browser',
-  reporter: [['list'], ['junit', { outputFile: 'benchmark/runs/browser.xml' }]],
+  reporter: [['list'], ['junit', { outputFile: 'runs/browser.xml' }]],
 })

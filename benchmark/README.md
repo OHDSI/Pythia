@@ -21,3 +21,12 @@ With the disposable demo stack and Chromium installed, run
 real ATLAS persistence. Use SAMPLE_SIZE and SEED for a smaller stratified
 sample or Playwright --shard=1/8 on isolated stacks. Browser runs reuse
 the existing harness's scoped cleanup and URL environment variables.
+
+## Comparisons
+
+Fidelity requires exact round trips. The conservative semantic comparison
+also handles renumbered concept sets, reordered Boolean operands and renamed
+concepts. It retains inclusion order and flags unfamiliar encodings for
+review. A mismatch is evidence to investigate, not proof of clinical error.
+Person-days sum inclusive OMOP episode dates. Missing attrition and empty
+reference populations have null agreement. Keep aggregate metrics only.
