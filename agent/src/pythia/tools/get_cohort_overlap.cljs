@@ -20,14 +20,13 @@
         :else nil))
 
 (defn- pop-count [report]
-  (or (:totalRecords report)
-      (:personCount report)
+  (or (:personCount report)
       (some-> report :summary :persons)))
 
 (defn- generation-on
   "The cohort's completed generation on `source-key` from /info, or nil."
   [info source-key key-by-id]
-  (some #(when (and (= "COMPLETE" (str (:status %)))
+  (some #(when (and (not (false? (:isValid %))) (= "COMPLETE" (str (:status %)))
                     (= source-key (get key-by-id (get-in % [:id :sourceId]))))
            %)
         (when (sequential? info) info)))

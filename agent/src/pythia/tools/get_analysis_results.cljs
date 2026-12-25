@@ -103,7 +103,7 @@
   [cohort-id source-key key-by-id auth]
   (-> (webapi/request "GET" (str "/cohortdefinition/" cohort-id "/info") {:auth auth})
       (.then (fn [info]
-               (some #(when (and (= "COMPLETE" (:status %))
+               (some #(when (and (not (false? (:isValid %))) (= "COMPLETE" (:status %))
                                  (= source-key (get key-by-id (get-in % [:id :sourceId]))))
                         (:personCount %))
                      (when (sequential? info) info))))))
@@ -119,33 +119,31 @@
   (let [n (:conceptName r)]
     (if (and (seq n) (not= n "No matching concept")) n (:covariateName r))))
 
-(defn- prevalence
-  "Share of the cohort with the covariate: count / cohort size when the size is
-   known (WebAPI rounds `avg` to two decimals), else `avg`."
-  [r n]
-  (if (and (number? n) (pos? n) (number? (:count r)))
-    (/ (:count r) n)
-    (:avg r)))
+(defn- prevalence [row]
+  ;; Only the execution's own average is tied to this result. The current
+  ;; generation can have a different denominator even on the same source.
+  (let [p (:avg row)]
+    (when (and (number? p) (<= 0 p 1)) p)))
 
 (defn- pct1 [x] (when (number? x) (/ (js/Math.round (* 1000.0 x)) 10.0)))
 
-(defn- prevalence-row [r n]
-  {:covariate (covariate-label r) :count (:count r) :pct (pct1 (prevalence r n))})
+(defn- prevalence-row [r]
+  {:covariate (covariate-label r) :count (:count r) :pct (pct1 (prevalence r))})
 
 (defn- distribution-row [r]
   (merge {:covariate (covariate-label r)}
          (select-keys r [:count :avg :stdDev :min :p25 :median :p75 :max])))
 
-(defn- analysis-rows [analysis-name rows n top-n]
+(defn- analysis-rows [analysis-name rows top-n]
   (cond
     (some #(= "DISTRIBUTION" (:resultType %)) rows)
     (mapv distribution-row rows)
 
     (demographics analysis-name)
-    (mapv #(prevalence-row % n) (sort-by :covariateId rows))
+    (mapv prevalence-row (sort-by :covariateId rows))
 
     :else
-    (mapv #(prevalence-row % n) (take top-n (sort-by :count > rows)))))
+    (mapv prevalence-row (take top-n (sort-by :count > rows)))))
 
 (defn- std-diff [p1 p2]
   (let [pooled (js/Math.sqrt (/ (+ (* p1 (- 1 p1)) (* p2 (- 1 p2))) 2))]
@@ -154,21 +152,24 @@
 (defn- largest-differences
   "Binary covariates that differ most (standardised difference) between the
    first two cohorts; a covariate missing from one cohort counts as 0%."
-  [rows [a b] sizes top-n]
+  [rows [a b] top-n]
   (let [prev (filter #(= "PREVALENCE" (:resultType %)) rows)
         by-cov (group-by :covariateId prev)]
     (->> by-cov
          (keep (fn [[_ rs]]
                  (let [ra (some #(when (= a (:cohortId %)) %) rs)
                        rb (some #(when (= b (:cohortId %)) %) rs)
-                       pa (or (some-> ra (prevalence (sizes a))) 0)
-                       pb (or (some-> rb (prevalence (sizes b))) 0)
-                       sd (std-diff pa pb)]
-                   (when sd
-                     {:covariate (covariate-label (or ra rb))
-                      :analysis (:analysisName (or ra rb))
-                      :pct-first (pct1 pa) :pct-second (pct1 pb) :std-diff sd}))))
-         (sort-by #(- (js/Math.abs (:std-diff %))))
+                       pa (if ra (prevalence ra) 0)
+                       pb (if rb (prevalence rb) 0)]
+                   (when (and (some? pa) (some? pb))
+                     (let [sd (std-diff pa pb)
+                           separated? (= 1 (js/Math.abs (- pa pb)))]
+                       (when (or sd separated?)
+                         (cond-> {:covariate (covariate-label (or ra rb))
+                                  :analysis (:analysisName (or ra rb))
+                                  :pct-first (pct1 pa) :pct-second (pct1 pb) :std-diff sd}
+                           separated? (assoc :complete-separation true))))))))
+         (sort-by #(if (:complete-separation %) js/Number.NEGATIVE_INFINITY (- (js/Math.abs (:std-diff %)))))
          (take top-n)
          vec)))
 
@@ -193,14 +194,14 @@
                               rs (filter #(= cid (:cohortId %)) overall)]]
                     {:cohortId cid
                      :name (names cid)
-                     :persons n
+                     :current-persons n
                      :analyses (into (sorted-map)
                                      (for [[an ars] (group-by :analysisName rs)]
-                                       [an (analysis-rows an ars n top-n)]))}))}
+                                       [an (analysis-rows an ars top-n)]))}))}
       (>= (count cohort-ids) 2)
       (assoc :largest-differences
              {:first (first cohort-ids) :second (second cohort-ids)
-              :covariates (largest-differences overall (take 2 cohort-ids) sizes top-n)})
+              :covariates (largest-differences overall (take 2 cohort-ids) top-n)})
       (seq strata) (assoc :strata-not-shown strata))))
 
 ;; --------------------------------------------------------- incidence rate ---
@@ -297,7 +298,17 @@
                                 :interpretation
                                 (if (zero? (:result-rows summary))
                                   "The run completed but produced no feature rows — check that the cohorts are generated and not empty on this source."
-                                  "Describe each cohort from its demographics and distributions, then the most common conditions/drugs (pct = share of the cohort). When there are two cohorts, lead with largest-differences: |std-diff| above 0.1 is a meaningful imbalance. Only the top-N binary covariates per analysis are listed; pass search to look up a specific one.")}))))))))))))))
+                                  "Describe each cohort from its demographics and distributions, then the most common conditions/drugs (pct = rounded execution prevalence; current-persons is a separate live count, never the historical denominator). When there are two cohorts, lead with largest-differences, highlighting complete separation where the standardized difference is undefined: |std-diff| above 0.1 is a meaningful imbalance. Only the top-N binary covariates per analysis are listed; pass search to look up a specific one.")}))))))))))))))
+
+(defn- fetch-reports [pairs fetch-one]
+  ;; Bound concurrent requests without dropping any target/outcome pairs.
+  (reduce (fn [pending batch]
+            (-> pending
+                (.then (fn [reports]
+                         (-> (js/Promise.all (into-array (map fetch-one batch)))
+                             (.then #(into reports %)))))))
+          (js/Promise.resolve [])
+          (partition-all 12 pairs)))
 
 (defn- ir-results [id source-key auth]
   (-> (js/Promise.all
@@ -311,7 +322,7 @@
                targets (vec (:targetIds expr))
                outcomes (vec (:outcomeIds expr))
                ran-on (ir-executed-source info source-key key-by-id)
-               pairs (vec (take 12 (for [t targets o outcomes] [t o])))]
+               pairs (vec (for [t targets o outcomes] [t o]))]
            (cond
              (nil? ir)
              {:error (str "Incidence rate " id " not found.")}
@@ -323,11 +334,10 @@
              {:error (str "Incidence rate " id " has no completed run on " source-key ". Run generate_analysis first.")}
 
              :else
-             (-> (js/Promise.all
-                  (clj->js
-                   (for [[t o] pairs]
-                     (webapi/request "GET" (str "/ir/" id "/report/" ran-on)
-                                     {:auth auth :query {:targetId t :outcomeId o}}))))
+             (-> (fetch-reports pairs
+                                (fn [[t o]]
+                                  (webapi/request "GET" (str "/ir/" id "/report/" ran-on)
+                                                  {:auth auth :query {:targetId t :outcomeId o}})))
                  (.then
                   (fn [reports]
                     {:analysisType "incidenceRate"
