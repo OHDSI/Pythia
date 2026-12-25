@@ -55,7 +55,7 @@ jobs:
         run: npm ci && npm run e2e:assets
 
       - name: Boot the stack
-        run: docker compose up -d --wait
+        run: sh scripts/start-ci-stack.sh
 
       - name: Wait for WebAPI
         run: |
@@ -133,7 +133,7 @@ jobs:
         run: npm ci && npm run e2e:assets
 
       - name: Boot the stack
-        run: docker compose up -d --wait
+        run: sh scripts/start-ci-stack.sh
 
       - name: Wait for WebAPI
         run: |
