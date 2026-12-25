@@ -30,3 +30,12 @@ concepts. It retains inclusion order and flags unfamiliar encodings for
 review. A mismatch is evidence to investigate, not proof of clinical error.
 Person-days sum inclusive OMOP episode dates. Missing attrition and empty
 reference populations have null agreement. Keep aggregate metrics only.
+
+## Clinical mutations
+
+Run `node benchmark/mutations.mjs` to exercise ten families of deliberate
+changes. The report measures structural detection, not the fraction of edits
+that change an actual patient population. The SQLite test uses a minimal,
+isolated OMOP subset for one design derived from #1186. It exercises
+364/365/366-day lookback, washout and follow-up independently of Eunomia.
+It does not implement a general Circe compiler.
