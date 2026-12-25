@@ -17,6 +17,7 @@
    plus GET /cohortdefinition (cohort names), /cohortdefinition/{id}/info
    (cohort sizes) and /source/sources (generation source ids → keys)."
   (:require [clojure.string :as str]
+            [pythia.tools.provenance :as provenance]
             [pythia.webapi :as webapi]
             [pythia.tools.sources :as sources]))
 
@@ -92,11 +93,11 @@
 
 ;; ------------------------------------------------------------- shared ---
 
-(defn- cohort-names
-  "Promise of {cohortId name} for every cohort definition ({} on failure)."
+(defn- cohort-catalog
+  "Promise of {cohortId definition} for every cohort definition ({} on failure)."
   [auth]
   (-> (webapi/request "GET" "/cohortdefinition" {:auth auth})
-      (.then (fn [xs] (into {} (for [c (when (sequential? xs) xs)] [(:id c) (:name c)]))))))
+      (.then (fn [xs] (into {} (for [c (when (sequential? xs) xs)] [(:id c) c]))))))
 
 (defn- cohort-size
   "Promise of the person count of a cohort's completed generation on `source-key`."
@@ -230,15 +231,13 @@
     (cond-> (row (:summary report))
       (seq strata) (assoc :strata (mapv #(assoc (row %) :stratum (or (:name %) (:id %))) strata)))))
 
-(defn- ir-executed-source
-  "Return the requested source only if the IR completed there."
-  [info source-key key-by-id]
-  (let [runs (->> (when (sequential? info) info)
-                  (map :executionInfo)
-                  (filter #(= "COMPLETE" (str (:status %))))
-                  (map #(get key-by-id (get-in % [:id :sourceId])))
-                  (remove nil?))]
-    (some #{source-key} runs)))
+(defn- ir-execution [info source-key key-by-id]
+  (some #(when (and (= "COMPLETE" (:status %))
+                    (= source-key (get key-by-id (get-in % [:id :sourceId])))) %)
+        (map :executionInfo (when (sequential? info) info))))
+
+(defn- ir-executed-source [info source-key key-by-id]
+  (when (ir-execution info source-key key-by-id) source-key))
 
 (defn- pathway-results [id source-key top-n auth]
   (-> (webapi/request "GET" (str "/pathway-analysis/" id "/generation") {:auth auth})
@@ -248,15 +247,21 @@
            (if-not exec
              (js/Promise.resolve
               {:error (str "No completed generation found for pathway analysis " id " on " source-key ". Run generate_analysis first.")})
-             (-> (webapi/request "GET" (str "/pathway-analysis/generation/" (:id exec) "/result") {:auth auth})
+             (-> (js/Promise.all
+                  #js [(webapi/request "GET" (str "/pathway-analysis/generation/" (:id exec) "/result") {:auth auth})
+                       (cohort-catalog auth)])
                  (.then
-                  (fn [result]
+                  (fn [[result catalog]]
                     (if-not result
                       {:error "Generation exists but returned no result rows."}
                       (let [summary (summarise-pathway result top-n)]
                         {:analysisType "pathway"
                          :analysisId id
                          :sourceKey (:sourceKey exec)
+                         :provenance (provenance/execution
+                                      exec source-key catalog
+                                      (concat (keep :targetCohortId (:pathwayGroups result))
+                                              (keep :cohortId (:eventCodes result))))
                          :status (:status exec)
                          :summary summary
                          :interpretation (pathway-interpretation summary)}))))))))))) 
@@ -275,10 +280,10 @@
              (-> (js/Promise.all
                   #js [(webapi/request "GET" (str "/cohort-characterization/generation/" (:id exec) "/result")
                                        {:auth auth})
-                       (cohort-names auth)
+                       (cohort-catalog auth)
                        (sources/key-by-id auth)])
                  (.then
-                  (fn [[rows names key-by-id]]
+                  (fn [[rows catalog key-by-id]]
                     (let [ids (vec (distinct (keep :cohortId (when (sequential? rows) rows))))]
                       (-> (js/Promise.all
                            (clj->js (for [cid ids] (cohort-size cid (:sourceKey exec) key-by-id auth))))
@@ -286,12 +291,13 @@
                            (fn [counts]
                              (let [summary (summarise-characterization
                                             rows (assoc opts
-                                                        :names names
+                                                        :names #(:name (catalog %))
                                                         :sizes (zipmap ids (vec counts))
                                                         :top-n (or top-n 10)))]
                                {:analysisType "characterization"
                                 :analysisId id
                                 :sourceKey (:sourceKey exec)
+                                :provenance (provenance/execution exec source-key catalog ids)
                                 :status (:status exec)
                                 :summary summary
                                 :interpretation
@@ -304,9 +310,9 @@
        #js [(webapi/request "GET" (str "/ir/" id) {:auth auth})
             (webapi/request "GET" (str "/ir/" id "/info") {:auth auth})
             (sources/key-by-id auth)
-            (cohort-names auth)])
+            (cohort-catalog auth)])
       (.then
-       (fn [[ir info key-by-id names]]
+       (fn [[ir info key-by-id catalog]]
          (let [expr (ir-expression ir)
                targets (vec (:targetIds expr))
                outcomes (vec (:outcomeIds expr))
@@ -333,11 +339,13 @@
                     {:analysisType "incidenceRate"
                      :analysisId id
                      :sourceKey ran-on
+                     :provenance (provenance/execution (ir-execution info source-key key-by-id)
+                                                       source-key catalog (concat targets outcomes))
                      :time-at-risk (:timeAtRisk expr)
                      :results
                      (mapv (fn [[t o] report]
-                             (merge {:target {:id t :name (names t)}
-                                     :outcome {:id o :name (names o)}}
+                             (merge {:target {:id t :name (:name (catalog t))}
+                                     :outcome {:id o :name (:name (catalog o))}}
                                     (if report (summarise-ir report) {:error "no report for this pair"})))
                            pairs (vec reports))
                      :interpretation

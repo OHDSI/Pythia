@@ -43,9 +43,9 @@
 
 (def ^:private cc-routes
   {"/cohort-characterization/1/generation" [{:id 68 :status "FAILED" :sourceKey "SYNPUF"}
-                                            {:id 69 :status "COMPLETED" :sourceKey "SYNPUF"}]
+                                            {:id 69 :startTime 1000 :status "COMPLETED" :sourceKey "SYNPUF"}]
    "/cohort-characterization/generation/69/result" cc-rows
-   "/cohortdefinition" [{:id 20 :name "Glipizide tutorial"} {:id 16 :name "Glipizide study"}]
+   "/cohortdefinition" [{:id 20 :version 3 :modifiedDate 2000 :name "Glipizide tutorial"} {:id 16 :name "Glipizide study"}]
    "/source/sources" sources
    "/cohortdefinition/20/info" [{:id {:sourceId 2} :status "COMPLETE" :personCount 100}]
    "/cohortdefinition/16/info" [{:id {:sourceId 2} :status "COMPLETE" :personCount 50}]})
@@ -57,6 +57,10 @@
           (.then (fn [out]
                    (let [[c20 c16] (get-in out [:summary :cohorts])]
                      (is (= "SYNPUF" (:sourceKey out)))
+                     (is (= 69 (get-in out [:provenance :execution-id])))
+                     (is (= 3 (get-in out [:provenance :cohorts 0 :current-version])))
+                     (is (= ["modified-after-start" "unknown"] (mapv :freshness (get-in out [:provenance :cohorts]))))
+                     (is (re-find #"historical" (get-in out [:provenance :warning])))
                      (is (= [20 16] [(:cohortId c20) (:cohortId c16)]))
                      (is (= ["Glipizide tutorial" 100] [(:name c20) (:persons c20)]))
                      (is (= [{:covariate "MALE" :count 30 :pct 30} {:covariate "FEMALE" :count 70 :pct 70}]
@@ -115,6 +119,8 @@
       (-> ((:run gar/tool) {:analysisType "incidenceRate" :analysisId 2 :sourceKey "SYNPUF"} {:source-key "EUNOMIA"})
           (.then (fn [out]
                    (is (= "SYNPUF" (:sourceKey out)))
+                   (is (= {:analysisId 2 :sourceId 2} (get-in out [:provenance :execution-id])))
+                   (is (= [20 24 25] (mapv :id (get-in out [:provenance :cohorts]))))
                    (is (= 2 (count (:results out))))
                    (let [metformin (second (:results out))]
                      (is (= "Metformin" (get-in metformin [:target :name])))
