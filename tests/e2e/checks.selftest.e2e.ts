@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { test, expect } from './harness'
 import { compareToReference, expectHealthyConversation } from './checks'
+import { jaccard } from './results-db'
 import { ChatTrace } from './trace'
 import type { CohortExpression } from './webapi'
 
@@ -170,6 +171,20 @@ test.describe('reference comparison', () => {
   // and exit strategies has to see what person overlap cannot.
   const uti = JSON.parse(readFileSync(fileURLToPath(new URL('./fixtures/phenotype-library/1186.json', import.meta.url)), 'utf8')) as CohortExpression
   const episodic = { minRecall: 1, minPrecision: 1, minPersonJaccard: 0.95, minStartJaccard: 0.95, minEpisodeJaccard: 0.95 }
+
+  test('empty evidence cannot score as a perfect match', () => {
+    expect(() => jaccard(new Set(), new Set())).toThrow(/undefined/)
+    expect(jaccard(new Set(), new Set([1]))).toBe(0)
+  })
+
+  test('completed invalid generation blocks even a soft comparison', async ({ api, sourceKey }) => {
+    const built = await saved(api, pharyngitis)
+    try {
+      api.generateAndWait = async () => ({ status: 'COMPLETE', personCount: 123, isValid: false })
+      await expect(compareToReference(api, sourceKey, built, { id: 327, name: 'Pharyngitis', expr: pharyngitis }, thresholds))
+        .rejects.toThrow(/Inconclusive.*Invalid generation/)
+    } finally { await api.deleteCohort(built.id) }
+  })
 
   test('reject failed generation before comparing empty patient sets', async ({ api, sourceKey }) => {
     const built = await saved(api, pharyngitis)

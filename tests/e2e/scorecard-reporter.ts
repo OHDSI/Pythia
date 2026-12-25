@@ -33,16 +33,17 @@ export default class ScorecardReporter implements Reporter {
     const file = test.location.file.split('/').pop() ?? ''
     if (file.includes('selftest') || file.includes('scripted')) return
     const notes = (type: string) => result.annotations.filter(a => a.type === type).map(a => a.description ?? '')
-    const score = notes('score').at(-1)
+    const raw = notes('score').at(-1)
+    const score: ReferenceScore | undefined = raw ? JSON.parse(raw) : undefined
     // A retry replaces the earlier attempt: the row shows the final one.
     this.rows.set(test.id, {
       title: test.title,
       file,
-      outcome: test.outcome() === 'flaky' ? 'flaky' : result.status,
+      outcome: score?.inconclusive ? 'inconclusive' : test.outcome() === 'flaky' ? 'flaky' : result.status,
       attempts: result.retry + 1,
       minutes: result.duration / 60_000,
       covers: notes('covers').at(-1),
-      score: score ? (JSON.parse(score) as ReferenceScore) : undefined,
+      score,
       metrics: notes('metrics').at(-1),
       failures: result.errors.map(e => (e.message ?? '').replace(/\u001b\[[0-9;]*m/g, '').split('\n')[0]).filter(Boolean),
     })
@@ -59,6 +60,7 @@ export default class ScorecardReporter implements Reporter {
       source: process.env.PYTHIA_E2E_SOURCE_KEY ?? 'default CDM source',
       model: process.env.BAO_AGENT_MODEL_SPEC ?? process.env.BAO_AGENT_MODEL ?? 'stack default',
       commit: process.env.GITHUB_SHA ?? process.env.PYTHIA_E2E_COMMIT,
+      inconclusive: rows.filter(r => r.outcome === 'inconclusive').length,
       passed,
       total: rows.length,
       scenarios: rows,
@@ -68,7 +70,7 @@ export default class ScorecardReporter implements Reporter {
     const md = [
       `## Pythia cohort scorecard`,
       ``,
-      `${passed}/${rows.length} scenarios passed · source ${card.source} · fixtures ${card.phenotypeLibrary} · model ${card.model}${card.commit ? ` · ${card.commit.slice(0, 7)}` : ''}`,
+      `${passed}/${rows.length} scenarios passed · ${card.inconclusive} inconclusive · source ${card.source} · fixtures ${card.phenotypeLibrary} · model ${card.model}${card.commit ? ` · ${card.commit.slice(0, 7)}` : ''}`,
       ``,
       ...(scored.length ? [
         `### Against OHDSI Phenotype Library references`,

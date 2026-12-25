@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process'
 // container, which publishes no port: against that database itself for the
 // bundled Eunomia source, and over the network to the source's own database
 // (host, port, user and password from WebAPI's source table) for any other.
-// When that is unavailable the caller skips the person-level comparison.
+// When that is unavailable the comparison is inconclusive.
 
 const PROJECT = process.env.PYTHIA_E2E_COMPOSE_PROJECT || 'atlas3-trex'
 // Hostnames that mean "the ATLAS Postgres container itself".
@@ -80,7 +80,7 @@ export function cohortEpisodes(sourceKey: string, cohortId: number): Set<string>
 export const episodeStarts = (episodes: Set<string>) => new Set([...episodes].map(e => e.split('|').slice(0, 2).join('|')))
 
 export function jaccard<T>(a: Set<T>, b: Set<T>): number {
-  if (a.size === 0 && b.size === 0) return 1
+  if (a.size === 0 && b.size === 0) throw new Error('Jaccard is undefined for two empty sets')
   let inter = 0
   for (const x of a) if (b.has(x)) inter++
   return inter / (a.size + b.size - inter)

@@ -154,6 +154,7 @@ export interface ReferenceThresholds {
 
 // One score line per comparison, machine-readable for the scorecard reporter.
 export interface ReferenceScore {
+  inconclusive?: string
   reference: number
   name: string
   recall: number
@@ -209,11 +210,13 @@ export async function compareToReference(
   const record = () => test.info().annotations.push({ type: 'score', description: JSON.stringify(score) })
 
   // Same people? Generate the reference next to the built cohort and compare.
+  function inconclusive(reason: string): never {
+    score.inconclusive = reason
+    throw new Error(`Inconclusive reference comparison: ${reason}`)
+  }
   if (!resultsDbAvailable(sourceKey)) {
-    if (!soft) throw new Error('Cannot compare patients without access to the results database')
-    test.info().annotations.push({ type: 'note', description: 'results table not reachable; person-level comparison skipped' })
-    record()
-    return
+    try { inconclusive('Cannot compare patients without access to the results database') }
+    finally { record() }
   }
   const refId = await api.createCohort(`e2e reference ${reference.id} ${Date.now()}`, reference.expr)
   try {
@@ -222,15 +225,18 @@ export async function compareToReference(
       if (!/^COMPLETE(D)?$/i.test(generation.status)) {
         throw new Error(`Generation failed for cohort ${id}: ${generation.failMessage ?? generation.status}`)
       }
+      if (generation.isValid === false) inconclusive(`Invalid generation for cohort ${id}`)
     }
     const a = cohortSubjects(sourceKey, built.id)
     const b = cohortSubjects(sourceKey, refId)
+    if (!b.size) inconclusive('Reference cohort contains no patients on this source')
     const j = jaccard(a, b)
     test.info().annotations.push({ type: 'persons', description: `built=${a.size} reference=${b.size} jaccard=${j.toFixed(3)}` })
     e(j, `built cohort (${a.size} persons) and reference (${b.size} persons) disagree on who qualifies`).toBeGreaterThanOrEqual(t.minPersonJaccard)
 
     const ea = cohortEpisodes(sourceKey, built.id)
     const eb = cohortEpisodes(sourceKey, refId)
+    if (!eb.size) inconclusive('Reference cohort contains no episodes on this source')
     const js = jaccard(episodeStarts(ea), episodeStarts(eb))
     const je = jaccard(ea, eb)
     test.info().annotations.push({ type: 'episodes', description: `built=${ea.size} reference=${eb.size} startJaccard=${js.toFixed(3)} episodeJaccard=${je.toFixed(3)}` })
