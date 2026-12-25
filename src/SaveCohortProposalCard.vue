@@ -46,6 +46,9 @@ defineEmits<{ accept: [id: string]; reject: [id: string] }>()
         Reject
       </button>
     </div>
+    <div v-else-if="proposal.applyError" role="alert">
+      ATLAS could not save this cohort: {{ proposal.applyError }}
+    </div>
     <div
       v-else-if="proposal.status === 'accepted'"
       class="status-line"

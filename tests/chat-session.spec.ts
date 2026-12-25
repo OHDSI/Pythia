@@ -804,7 +804,7 @@ describe('acceptProposal (shared accept pipeline)', () => {
     const addToolResult = vi.fn()
     await expect(acceptProposal('tc-acc-reject', { addToolResult })).resolves.toBeUndefined()
 
-    expect(proposals.value['tc-acc-reject'].status).toBe('accepted')
+    expect(proposals.value['tc-acc-reject']).toMatchObject({status: 'accepted',applyError:'Request timeout'})
     expect(addToolResult).toHaveBeenCalledWith({
       tool: 'save_cohort',
       toolCallId: 'tc-acc-reject',

@@ -32,7 +32,17 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    server: { deps: { inline: ['vuetify'] } },
     globals: false,
+    coverage: {
+      provider: 'v8',
+      all: true,
+      include: ['src/**/*.{ts,vue}'],
+      exclude: ['src/*.d.ts', 'src/types.ts'],
+      reporter: ['text', 'json-summary', 'json', 'lcov', 'html'],
+      reportOnFailure: true,
+      thresholds: { lines: 92, statements: 92, branches: 86, functions: 78 },
+    },
     include: ['tests/**/*.spec.ts'],
   },
 });

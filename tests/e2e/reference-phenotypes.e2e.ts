@@ -108,15 +108,15 @@ for (const ref of BLIND) {
     // A search of curated definitions fails the scenario only when the cohort
     // uses a concept that came from it and from no vocabulary lookup.
     const browsed = trace.named(...BROWSING_TOOLS)
+    const fromVocabulary = new Set<number>()
+    for (const c of trace.named(...VOCABULARY_TOOLS)) collectConceptIds(c.output, fromVocabulary)
+    const fromCurated = new Set<number>()
+    for (const c of browsed) collectConceptIds(c.output, fromCurated)
+    const copied = allConceptIds(cohort!.expr).filter(id => fromCurated.has(id) && !fromVocabulary.has(id))
     if (browsed.length) {
-      const fromVocabulary = new Set<number>()
-      for (const c of trace.named(...VOCABULARY_TOOLS)) collectConceptIds(c.output, fromVocabulary)
-      const fromCurated = new Set<number>()
-      for (const c of browsed) collectConceptIds(c.output, fromCurated)
-      const copied = allConceptIds(cohort!.expr).filter(id => fromCurated.has(id) && !fromVocabulary.has(id))
       test.info().annotations.push({ type: 'note', description: `searched curated definitions (${browsed.map(c => c.name).join(', ')}); concepts taken only from them: ${copied.join(', ') || 'none'}` })
-      expect(copied, 'the cohort uses concepts found only in curated definitions').toEqual([])
     }
+    expect(copied, 'the cohort uses concepts found only in curated definitions').toEqual([])
     expectHealthyConversation(trace, cohort!.expr)
     // Score before the (hard) grounding check, so a cohort built on invented
     // concept ids still gets its row on the scorecard before the test fails.

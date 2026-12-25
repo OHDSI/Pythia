@@ -25,7 +25,7 @@ describe('gated plan', () => {
     applyGatedPlan(payload)
     const g = gateProposal('createStandaloneConceptSet')
     expect(g.ok).toBe(false)
-    if (!g.ok) expect(g.reason).toMatch(/Resolve concepts/)
+    expect(g).toEqual({ok:false, reason:expect.stringContaining('Resolve concepts')})
   })
 
   it('allows the proposal once the prior required step is done', () => {

@@ -14,7 +14,7 @@ export interface ConceptSetItem {
 
 export interface CohortExpression {
   ConceptSets: { id: number; name: string; expression: { items: ConceptSetItem[] } }[]
-  PrimaryCriteria: { CriteriaList: Record<string, any>[] }
+  PrimaryCriteria: { CriteriaList: Record<string, any>[]; ObservationWindow?: { PriorDays: number; PostDays: number } }
   InclusionRules?: { name: string; expression: Record<string, any> }[]
   [k: string]: unknown
 }

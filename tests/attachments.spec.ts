@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { vi, describe, expect, it } from 'vitest'
 import type { UIMessage } from 'ai'
 import {
   AttachmentError,
+  prepareAttachment, formatBytes,
   MAX_FILE_BYTES,
   attachmentOf,
   attachmentText,
@@ -156,4 +157,36 @@ describe('stripAttachmentsForStorage', () => {
     const once = stripAttachmentsForStorage(messages)
     expect(stripAttachmentsForStorage(once)).toEqual(once)
   })
+})
+
+it('prepares a PDF with page count and keeps the source filename in metadata', async () => {
+  const file = new File([makePdf(['A trial'])], 'trial.PDF')
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => makePdf(['A trial']) })
+  const result = await prepareAttachment(file)
+  expect(result.info).toMatchObject({filename:'trial.PDF',pages:1,mediaType:'application/pdf'})
+  expect(result.part).toMatchObject({type:'text',text:expect.stringContaining('A trial')})
+  expect(attachmentOf(result.part)?.info).toEqual(result.info)
+  await expect(prepareAttachment(new File([], 'code.js'))).rejects.toThrow('not supported')
+  expect([undefined,1,4096,1048576].map(formatBytes)).toEqual(['','1 B','4 KB','1.0 MB'])
+})
+
+it('resizes a large image proportionally and falls back to JPEG when necessary', async () => {
+  const bitmap = { width:3200, height:400, close:vi.fn() }
+  const drawImage = vi.fn()
+  vi.stubGlobal('createImageBitmap',vi.fn().mockResolvedValue(bitmap))
+  const canvas = HTMLCanvasElement.prototype
+  vi.spyOn(canvas,'getContext').mockReturnValue({drawImage} as unknown as CanvasRenderingContext2D)
+  const encode = vi.spyOn(canvas,'toDataURL')
+    .mockReturnValueOnce('data:image/png;base64,'+'x'.repeat(5_000_000))
+    .mockReturnValueOnce('data:image/jpeg;base64,YQ==')
+  try {
+    const result = await prepareAttachment(new File(['a'],'photo.png',{type:'image/png'}))
+    expect(drawImage).toHaveBeenCalledWith(bitmap,0,0,1600,200)
+    expect(encode).toHaveBeenLastCalledWith('image/jpeg',0.85)
+    expect(result.part).toMatchObject({mediaType:'image/jpeg',url:result.previewUrl})
+    expect(bitmap.close).toHaveBeenCalledOnce()
+  } finally {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
 })

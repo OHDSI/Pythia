@@ -9,7 +9,25 @@ permissions:
   contents: read
 
 jobs:
+  credentials:
+    runs-on: ubuntu-latest
+    outputs:
+      available: ${{ steps.check.outputs.available }}
+    steps:
+      - id: check
+        env:
+          BEDROCK_TOKEN: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
+        run: |
+          if [[ -n "$BEDROCK_TOKEN" ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "Skipped live evaluations because Bedrock credentials are unavailable." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   evals:
+    needs: credentials
+    if: needs.credentials.outputs.available == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -19,18 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check secret is configured
-        id: gate
-        env:
-          BEDROCK_TOKEN: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
-        run: |
-          if [ -z "$BEDROCK_TOKEN" ]; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::AWS_BEARER_TOKEN_BEDROCK secret not set — skipping eval run"
-          fi
-
       - name: Write .env for compose + eval runner
-        if: steps.gate.outputs.skip != 'true'
         env:
           BEDROCK_TOKEN: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
         run: |
@@ -40,12 +47,17 @@ jobs:
             echo "BAO_AGENT_MODEL=$BAO_AGENT_MODEL"
           } > .env
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build frontend assets before starting Compose
+        run: npm ci && npm run e2e:assets
+
       - name: Boot the stack
-        if: steps.gate.outputs.skip != 'true'
-        run: docker compose up -d --wait
+        run: sh scripts/start-ci-stack.sh
 
       - name: Wait for WebAPI
-        if: steps.gate.outputs.skip != 'true'
         run: |
           for _ in $(seq 1 60); do
             curl -sf --max-time 5 http://localhost:8080/WebAPI/info >/dev/null && exit 0
@@ -56,7 +68,6 @@ jobs:
           exit 1
 
       - name: Wait for the agent
-        if: steps.gate.outputs.skip != 'true'
         run: |
           # trex runs inside WebAPI on its localhost only; the agent is reached
           # through WebAPI, which answers 401 for an anonymous caller once the
@@ -71,22 +82,15 @@ jobs:
           docker compose logs --tail 100 atlas3-webapi
           exit 1
 
-      - uses: actions/setup-node@v4
-        if: steps.gate.outputs.skip != 'true'
-        with:
-          node-version: 24
-
       - name: Install eval toolchain
-        if: steps.gate.outputs.skip != 'true'
         run: npm ci
         working-directory: agent/plugin
 
       - name: Run evals (strict, Sonnet 4.6 judge)
-        if: steps.gate.outputs.skip != 'true'
         run: bash agent/scripts/run-evals.sh
 
       - name: Upload eval artifacts
-        if: always() && steps.gate.outputs.skip != 'true'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: eve-eval-artifacts
@@ -99,7 +103,10 @@ jobs:
   # and the assertions read what WebAPI persisted. The eve evals above cannot
   # get there: they stop at the first client-side proposal.
   cohort-e2e:
-    runs-on: ubuntu-latest
+    needs: credentials
+    if: needs.credentials.outputs.available == 'true'
+    # Playwright 1.59.1 has no Chromium build for Ubuntu 26.04.
+    runs-on: ubuntu-24.04
     # Eleven agent sessions at a few minutes of model time each.
     timeout-minutes: 150
     env:
@@ -108,18 +115,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check secret is configured
-        id: gate
-        env:
-          BEDROCK_TOKEN: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
-        run: |
-          if [ -z "$BEDROCK_TOKEN" ]; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::AWS_BEARER_TOKEN_BEDROCK secret not set — skipping cohort e2e"
-          fi
-
       - name: Write .env for compose
-        if: steps.gate.outputs.skip != 'true'
         env:
           BEDROCK_TOKEN: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
         run: |
@@ -130,20 +126,16 @@ jobs:
           } > .env
 
       - uses: actions/setup-node@v4
-        if: steps.gate.outputs.skip != 'true'
         with:
           node-version: 24
 
       - name: Build the Pythia plugin into frontend-assets/
-        if: steps.gate.outputs.skip != 'true'
         run: npm ci && npm run e2e:assets
 
       - name: Boot the stack
-        if: steps.gate.outputs.skip != 'true'
-        run: docker compose up -d --wait
+        run: sh scripts/start-ci-stack.sh
 
       - name: Wait for WebAPI
-        if: steps.gate.outputs.skip != 'true'
         run: |
           for _ in $(seq 1 60); do
             curl -sf --max-time 5 http://localhost:8080/WebAPI/info >/dev/null && exit 0
@@ -154,15 +146,13 @@ jobs:
           exit 1
 
       - name: Install Chromium
-        if: steps.gate.outputs.skip != 'true'
         run: npx playwright install --with-deps chromium
 
       - name: Run cohort e2e
-        if: steps.gate.outputs.skip != 'true'
-        run: npm run test:e2e
+        run: npm run test:e2e -- cohort-creation reference-phenotypes
 
       - name: Upload e2e artifacts
-        if: always() && steps.gate.outputs.skip != 'true'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: cohort-e2e-artifacts

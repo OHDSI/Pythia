@@ -42,3 +42,7 @@ figures/*.gif
 # Playwright e2e output
 /tests/e2e/test-results/
 /tests/e2e/playwright-report/
+
+.stryker-tmp/
+reports/mutation/
+reports/stryker-incremental.json

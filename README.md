@@ -176,3 +176,11 @@ or start trex's database afresh with `docker compose down` and
 
 **Pythia says it cannot find a concept.** Eunomia is a small synthetic dataset
 and many concepts are not in it. Try one of the conditions listed above.
+
+## Testing
+
+Run `npm run test:assertions` and `npm run test:coverage` after `npm ci`.
+With the demo stack running, `npm run test:stack` exercises both approval
+modes and the reference phenotypes without a model key. See the
+[coverage plan and test guide](docs/testing-coverage-plan.md) for CI gates,
+mutation testing and live evaluations.

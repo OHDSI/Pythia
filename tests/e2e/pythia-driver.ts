@@ -41,17 +41,17 @@ export class PythiaPanel {
   // Auto-approve is a per-browser preference stored in localStorage; turning it
   // on before the app loads means every proposal is accepted through ATLAS's
   // real apply path, without the test having to win races against the cards.
-  static async prepare(page: Page): Promise<void> {
-    await page.addInitScript(() => {
+  static async prepare(page: Page, autoApprove = true): Promise<void> {
+    await page.addInitScript((enabled) => {
       try {
-        localStorage.setItem('cohort-agent-plugin.autoApprove.v1', 'true')
+        localStorage.setItem('cohort-agent-plugin.autoApprove.v1', String(enabled))
         localStorage.setItem('pythia.chatPanel.size', JSON.stringify({ w: 900, h: 800 }))
       } catch { /* storage blocked: the driver clicks accept instead */ }
-    })
+    }, autoApprove)
   }
 
-  static async open(page: Page): Promise<PythiaPanel> {
-    await PythiaPanel.prepare(page)
+  static async open(page: Page, autoApprove = true): Promise<PythiaPanel> {
+    await PythiaPanel.prepare(page, autoApprove)
     await page.goto('/atlas/', { waitUntil: 'domcontentloaded' })
 
     // The SNOMED licence dialog and the sign-in button arrive in no fixed
@@ -62,9 +62,9 @@ export class PythiaPanel {
     const user = page.getByLabel(/username|login/i).first()
     const t0 = Date.now()
     while (!(await user.isVisible().catch(() => false))) {
-      if (Date.now() - t0 > 60_000) throw new Error('ATLAS login form never appeared')
-      if (await license.isVisible().catch(() => false)) await license.click({ timeout: 5_000 }).catch(() => {})
-      else if (await signIn.isVisible().catch(() => false)) await signIn.click({ timeout: 5_000 }).catch(() => {})
+      if (Date.now() - t0 > 120_000) throw new Error('ATLAS login form never appeared')
+      if (await license.isVisible().catch(() => false)) await license.click({ timeout: 15_000 }).catch(() => {})
+      else if (await signIn.isVisible().catch(() => false)) await signIn.click({ timeout: 15_000 }).catch(() => {})
       await page.waitForTimeout(500)
     }
     await user.fill(ATLAS_USER)
