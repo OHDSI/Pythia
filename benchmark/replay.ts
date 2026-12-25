@@ -36,7 +36,7 @@ export async function replay(page: Page, api: WebApi, owned: () => Promise<Cohor
   for (let i = 2; i <= turns.length; i++) {
     const output = decisions.get('c' + i)
     expect(output?.decision, JSON.stringify(output)).toBe('accepted')
-    expect(output?.applied).not.toBe(false)
+    expect(output?.applied, JSON.stringify(output)).not.toBe(false)
   }
   const saved = await owned()
   expect(saved.map(c => c.name)).toEqual([name])

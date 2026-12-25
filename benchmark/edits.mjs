@@ -39,7 +39,7 @@ export function* edits(ref) {
   // An additional exclusion for any prior diabetes diagnosis, using a new local set.
   const id = Math.max(-1, ...ref.ConceptSets.map(c => c.id)) + 1
   const set = { id, name: 'Diabetes', expression: { items: [
-    { concept: { CONCEPT_ID: 201820, CONCEPT_NAME: 'Diabetes mellitus' },
+    { concept: { CONCEPT_ID: 201820, CONCEPT_NAME: 'Diabetes mellitus', DOMAIN_ID: 'Condition', VOCABULARY_ID: 'SNOMED', CONCEPT_CODE: '73211009', STANDARD_CONCEPT: 'S' },
       includeDescendants: true, isExcluded: false, includeMapped: false },
   ] } }
   const rule = { name: 'No earlier diabetes', expression: { Type: 'ALL', Groups: [],
