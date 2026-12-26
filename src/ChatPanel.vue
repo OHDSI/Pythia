@@ -613,7 +613,7 @@ async function send(text: string) {
     ...(trimmed ? [{ type: 'text' as const, text: trimmed }] : []),
   ]
   await withSendSlot(async version => {
-    const ctx = props.study ? { sourceKey: null, routeContext: null } : await getShellContext(props.messageBus)
+    const ctx = props.study ? { sourceKey: null, cohort: null } : await getShellContext(props.messageBus)
     if (!await waitForSendSlot(version) || version !== draftVersion) return
     // Complete unresolved tool calls before sending a typed reply.
     await dismissPendingProposals(chat)
@@ -705,7 +705,7 @@ function onNewChat() {
 
 async function onContinue() {
   await withSendSlot(async version => {
-    const ctx = props.study ? { sourceKey: null, routeContext: null } : await getShellContext(props.messageBus)
+    const ctx = props.study ? { sourceKey: null, cohort: null } : await getShellContext(props.messageBus)
     if (!await waitForSendSlot(version) || version !== draftVersion) return
     captureProposalContext(ctx)
     sessionSourceKey.value = ctx.sourceKey
@@ -1004,7 +1004,7 @@ onMounted(async () => {
   overlayPanel = findOverlayPanel()
   loadSavedSize()
   const version = draftVersion
-  const ctx = props.study ? { sourceKey: null, routeContext: null } : await getShellContext(props.messageBus)
+  const ctx = props.study ? { sourceKey: null, cohort: null } : await getShellContext(props.messageBus)
   if (version !== draftVersion) return
   sessionSourceKey.value = ctx.sourceKey
   sessionRouteContext.value = ctx.routeContext ?? null
