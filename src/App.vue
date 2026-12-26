@@ -30,13 +30,17 @@ function sync() {
     configureConversation(null, undefined, true)
     return
   }
-  if (configureConversation(scope, props.chatEndpoint)) generation.value++
+  const { user, isAuthenticated } = props.authContext
+  const account = isAuthenticated && user
+    ? user.id != null ? `id:${user.id}` : user.username ? `name:${user.username}` : null
+    : null
+  if (configureConversation(scope, props.chatEndpoint, false, studyHost ? undefined : account)) generation.value++
 }
 function permission(event: Event) {
   enabled = (event as CustomEvent).detail !== false
   sync()
 }
-watch(() => [props.chatEndpoint, props.authContext.isAuthenticated, props.authContext.user?.id], (next, old) => {
+watch(() => [props.chatEndpoint, props.authContext.isAuthenticated, props.authContext.user?.id, props.authContext.user?.username], (next, old) => {
   if (studyHost && old && next[2] !== old[2]) configureConversation(null, undefined, true)
   sync()
 }, { immediate: true, flush: 'sync' })
@@ -45,7 +49,7 @@ window.addEventListener('sibyl:pythia-enabled', permission)
 onBeforeUnmount(() => {
   window.removeEventListener('sibyl:context', sync)
   window.removeEventListener('sibyl:pythia-enabled', permission)
-  if (studyHost) configureConversation(null, undefined, true)
+  configureConversation(null, undefined, true, null)
 })
 </script>
 

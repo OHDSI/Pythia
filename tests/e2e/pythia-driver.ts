@@ -41,17 +41,16 @@ export class PythiaPanel {
   // Auto-approve is a per-browser preference stored in localStorage; turning it
   // on before the app loads means every proposal is accepted through ATLAS's
   // real apply path, without the test having to win races against the cards.
-  static async prepare(page: Page, autoApprove = true): Promise<void> {
-    await page.addInitScript((enabled) => {
+  static async prepare(page: Page): Promise<void> {
+    await page.addInitScript(() => {
       try {
-        localStorage.setItem('cohort-agent-plugin.autoApprove.v1', String(enabled))
         localStorage.setItem('pythia.chatPanel.size', JSON.stringify({ w: 900, h: 800 }))
       } catch { /* storage blocked: the driver clicks accept instead */ }
-    }, autoApprove)
+    })
   }
 
   static async open(page: Page, autoApprove = true): Promise<PythiaPanel> {
-    await PythiaPanel.prepare(page, autoApprove)
+    await PythiaPanel.prepare(page)
     await page.goto('/atlas/', { waitUntil: 'domcontentloaded' })
 
     // The SNOMED licence dialog and the sign-in button arrive in no fixed
@@ -78,6 +77,8 @@ export class PythiaPanel {
     const p = new PythiaPanel(page)
     await p.panel.waitFor({ state: 'visible', timeout: 60_000 })
     await p.input.waitFor({ state: 'visible', timeout: 30_000 })
+    const toggle = p.panel.getByTestId('auto-approve')
+    if (await toggle.getAttribute('aria-pressed') !== String(autoApprove)) await toggle.click()
     return p
   }
 

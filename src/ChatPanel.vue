@@ -1071,6 +1071,8 @@ onMounted(async () => {
       />
       <v-btn
         v-if="!study"
+        data-testid="auto-approve"
+        :aria-pressed="autoApproveProposals"
         :title="autoApproveProposals
           ? t('cohortAgent.autoApproveOn', 'Auto-approve proposals: On')
           : t('cohortAgent.autoApproveOff', 'Auto-approve proposals: Off')"
