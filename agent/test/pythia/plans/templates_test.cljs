@@ -23,8 +23,7 @@
 (deftest scenarios-cover-the-catalog
   (is (= #{"cohort-design" "standalone-concept-set" "characterization"
            "incidence-rate" "pathway" "cohort-diagnostics" "cohort-comparison"
-           "reuse-phenotype" "refine-cohort"
-           "sibyl-study-design" "sibyl-study-review" "sibyl-study-protocol"}
+           "reuse-phenotype" "refine-cohort"}
          (set (keys t/templates)))))
 
 (deftest template-for-resolves-each-scenario
@@ -106,14 +105,3 @@
     (doseq [s (:steps (t/plan-payload scenario))]
       (is (and (string? (:description s)) (seq (:description s)))
           (str scenario "/" (:id s) " step is missing a :description")))))
-
-(deftest sibyl-plans-keep-review-and-protocol-read-only
-  (doseq [scenario ["sibyl-study-design" "sibyl-study-review" "sibyl-study-protocol"]]
-    (let [steps (:steps (t/plan-payload scenario))
-          tools (mapcat #(:tools (skills/skill (:id %))) steps)]
-      (is (= "read-study" (:id (first steps))))
-      (is (every? #(and (nil? (:linkedProposalKind %)) (nil? (:linkedRoute %))) steps))
-      (is (not-any? #{"save_cohort" "generate_analysis"} tools))
-      (if (= scenario "sibyl-study-design")
-        (is (= ["sibyl_validate_proposal" "sibyl_propose_changes"] (take-last 2 tools)))
-        (is (not-any? #{"sibyl_propose_changes"} tools))))))

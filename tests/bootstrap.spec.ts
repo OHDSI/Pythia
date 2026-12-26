@@ -32,7 +32,7 @@ it('forwards a study endpoint through the real parcel and waits for the editor r
   const domElement = document.createElement('div')
   document.body.append(domElement)
   const props = {
-    ...host(), domElement, hostMode: 'sibyl' as const, chatEndpoint: '/custom/study/chat',
+    ...host(), domElement, hostMode: 'research' as const, chatEndpoint: '/custom/study/chat',
     singleSpa: {}, mountParcel: vi.fn(),
     t: (_key:string, fallback:string) => fallback,
   }
@@ -43,10 +43,10 @@ it('forwards a study endpoint through the real parcel and waits for the editor r
     expect(domElement.querySelector('form')).toBeNull()
     window.__pythiaClientTools = {
       version:1, studySession:'editor',
-      list: () => [{name:'sibyl_get_study',description:'Read study',inputSchema:{type:'object'}}],
+      list: () => [{name:'research_get_study',description:'Read study',inputSchema:{type:'object'}}],
       call:vi.fn(),
     }
-    window.dispatchEvent(new Event('sibyl:context'))
+    window.dispatchEvent(new Event('research:context'))
     await nextTick()
     expect(domElement.querySelector('form input')?.getAttribute('placeholder')).toContain('Ask about this study')
   } finally {

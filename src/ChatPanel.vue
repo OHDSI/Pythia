@@ -1162,7 +1162,7 @@ onMounted(async () => {
       @scroll="updateStickiness"
     >
       <p v-if="study" class="text-caption mx-3">
-        AI suggestions for this study. Review assumptions and proposed changes in Sibyl before applying them.
+        AI suggestions for this study. Review assumptions and proposed changes in the editor before applying them.
       </p>
       <StarterPrompts
         :study="study"

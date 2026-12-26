@@ -70,7 +70,8 @@
         registry (and metadata (unchecked-get metadata "clientTools"))
         descriptors (and registry (unchecked-get registry "tools"))]
     (and (array? descriptors)
-         (some #(and % (= "sibyl_get_study" (unchecked-get % "name"))) descriptors))))
+         (some #(let [n (and % (unchecked-get % "name"))]
+                  (and (string? n) (.endsWith n "_get_study"))) descriptors))))
 
 (defn ->eve-tool
   "Build one eve tool def from a plain CLJS tool map. Server tools

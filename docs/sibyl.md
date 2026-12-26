@@ -12,7 +12,7 @@ The same Pythia parcel supports a study editor and ATLAS. Study mode is availabl
 
 ## Investigator workflow
 
-Choose a starter for design, cohort search, settings, review or a protocol. Pythia can select three canonical plans. `sibyl-study-design` clarifies the goal and cohort roles before staging changes. `sibyl-study-review` considers completeness, bias, time at risk, confounding and controls. `sibyl-study-protocol` drafts a revision-linked protocol with open decisions. Reviews and protocols are read-only workflows.
+Install the optional `@ohdsi/sibyl-skills` plugin from the Sibyl repository alongside Pythia. Check `skills.static` in the agent’s `/eve/v1/info` response for `sibyl--study-design`, `sibyl--study-review` and `sibyl--study-protocol`. These replace the old compiled study plans. Design supports validated proposals. Review and protocol are read-only procedures. The pack applies to the entire agent deployment, so use a dedicated study deployment to keep its skill list out of ATLAS.
 
 The host exposes study, editor context, validation, available types and modules, module schema, navigation, summary and export preview tools. `sibyl_search_cohorts({query})` retrieves candidate IDs and names from the site's WebAPI. A search hit does not establish that its definition fits the intended role.
 
