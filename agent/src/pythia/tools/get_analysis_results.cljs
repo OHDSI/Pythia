@@ -240,8 +240,29 @@
 (defn- ir-executed-source [info source-key key-by-id]
   (when (ir-execution info source-key key-by-id) source-key))
 
+(defn- require-result [path opts]
+  ;; Optional metadata may be unavailable. Execution and report requests
+  ;; must succeed before we make a statement about the study population.
+  (-> (webapi/request-status "GET" path opts)
+      (.then (fn [{:keys [status body]}]
+               (let [array? (or (str/ends-with? path "/generation")
+                                (str/ends-with? path "/info")
+                                (and (str/starts-with? path "/cohort-characterization/")
+                                     (str/ends-with? path "/result")))]
+                 (if (and (= 200 status)
+                          (if array? (and (sequential? body) (every? map? body)) (map? body)))
+                   body
+                   (throw (ex-info "Cannot read analysis results"
+                                   {:status status
+                                    :error (str "WebAPI " path " "
+                                                (case status
+                                                  0 "could not be reached"
+                                                  200 "returned an invalid response"
+                                                  (str "returned HTTP " status))
+                                                ". Results unavailable. Do not infer an empty cohort.")}))))))))
+
 (defn- pathway-results [id source-key top-n auth]
-  (-> (webapi/request "GET" (str "/pathway-analysis/" id "/generation") {:auth auth})
+  (-> (require-result (str "/pathway-analysis/" id "/generation") {:auth auth})
       (.then
        (fn [execs]
          (let [exec (latest-completed execs source-key)]
@@ -249,7 +270,7 @@
              (js/Promise.resolve
               {:error (str "No completed generation found for pathway analysis " id " on " source-key ". Run generate_analysis first.")})
              (-> (js/Promise.all
-                  #js [(webapi/request "GET" (str "/pathway-analysis/generation/" (:id exec) "/result") {:auth auth})
+                  #js [(require-result (str "/pathway-analysis/generation/" (:id exec) "/result") {:auth auth})
                        (cohort-catalog auth)])
                  (.then
                   (fn [[result catalog]]
@@ -268,7 +289,7 @@
                          :interpretation (pathway-interpretation summary)}))))))))))) 
 
 (defn- characterization-results [id source-key {:keys [top-n] :as opts} auth]
-  (-> (webapi/request "GET" (str "/cohort-characterization/" id "/generation") {:auth auth})
+  (-> (require-result (str "/cohort-characterization/" id "/generation") {:auth auth})
       (.then
        (fn [execs]
          (let [exec (latest-completed execs source-key)]
@@ -279,7 +300,7 @@
                             (str " (latest run: " (:status latest) ")"))
                           ". Run generate_analysis first.")}
              (-> (js/Promise.all
-                  #js [(webapi/request "GET" (str "/cohort-characterization/generation/" (:id exec) "/result")
+                  #js [(require-result (str "/cohort-characterization/generation/" (:id exec) "/result")
                                        {:auth auth})
                        (cohort-catalog auth)
                        (sources/key-by-id auth)])
@@ -318,8 +339,8 @@
 
 (defn- ir-results [id source-key auth]
   (-> (js/Promise.all
-       #js [(webapi/request "GET" (str "/ir/" id) {:auth auth})
-            (webapi/request "GET" (str "/ir/" id "/info") {:auth auth})
+       #js [(require-result (str "/ir/" id) {:auth auth})
+            (require-result (str "/ir/" id "/info") {:auth auth})
             (sources/key-by-id auth)
             (cohort-catalog auth)])
       (.then
@@ -342,7 +363,7 @@
              :else
              (-> (fetch-reports pairs
                                 (fn [[t o]]
-                                  (webapi/request "GET" (str "/ir/" id "/report/" ran-on)
+                                  (require-result (str "/ir/" id "/report/" ran-on)
                                                   {:auth auth :query {:targetId t :outcomeId o}})))
                  (.then
                   (fn [reports]
@@ -361,7 +382,7 @@
                      :interpretation
                      "Quote cases, person-years and the rate together; a rate without its denominator is not interpretable. Both rates are per 1,000 (person-years or persons), not percentages. Name the time-at-risk window. Flag very low case counts (< 10) as unstable."})))))))))
 
-(defn run [args ctx]
+(defn- read-analysis [args ctx]
   (let [kind (some-> (:analysisType args) str)
         id (parse-id (:analysisId args))
         source-key (or (some-> (:sourceKey args) str) (:source-key ctx) "EUNOMIA")
@@ -381,6 +402,11 @@
                                                                             :search (:search args)}
                                                             auth)
       :else (ir-results id source-key auth))))
+
+(defn run [args ctx]
+  (-> (read-analysis args ctx)
+      (.catch (fn [err]
+                (or (ex-data err) {:error "Unable to read analysis results."})))))
 
 (def tool
   {:name "get_analysis_results"

@@ -13,13 +13,18 @@
    Returns [recorded restore]."
   [routes]
   (let [recorded (atom [])
-        orig webapi/request]
+        orig webapi/request
+        orig-status webapi/request-status]
     (set! webapi/request
           (fn [_ path opts]
             (swap! recorded conj {:path path :opts opts})
             (let [v (get routes path)]
               (js/Promise.resolve (if (fn? v) (v opts) v)))))
-    [recorded (fn [] (set! webapi/request orig))]))
+    (set! webapi/request-status
+          (fn [method path opts]
+            (-> (webapi/request method path opts)
+                (.then (fn [body] {:status 200 :body body})))))
+    [recorded (fn [] (set! webapi/request orig) (set! webapi/request-status orig-status))]))
 
 (def ^:private sources [{:sourceId 2 :sourceKey "SYNPUF"}])
 
