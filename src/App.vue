@@ -7,6 +7,7 @@ import type { AuthContext, MessageBus, Translator } from './main'
 
 const props = defineProps<{
   name: string
+  hostMode?: 'atlas' | 'sibyl'
   chatEndpoint?: string
   authContext: AuthContext
   messageBus: MessageBus
@@ -23,7 +24,10 @@ let enabled = true
 let studyHost = false
 function sync() {
   const scope = currentStudy()
-  studyHost ||= !!scope || props.chatEndpoint !== undefined
+  // Older Sibyl parcels use this path before the editor registry is ready.
+  // Once a study is detected, losing its registry must never expose ATLAS.
+  const legacyStudy = props.hostMode === undefined && props.chatEndpoint === '/trex/pythia/chat'
+  studyHost ||= !!scope || props.hostMode === 'sibyl' || legacyStudy
   study.value = !!scope
   available.value = !studyHost || (enabled && !!scope && props.authContext.isAuthenticated)
   if (!available.value) {
@@ -40,7 +44,7 @@ function permission(event: Event) {
   enabled = (event as CustomEvent).detail !== false
   sync()
 }
-watch(() => [props.chatEndpoint, props.authContext.isAuthenticated, props.authContext.user?.id, props.authContext.user?.username], (next, old) => {
+watch(() => [props.chatEndpoint, props.authContext.isAuthenticated, props.authContext.user?.id, props.authContext.user?.username, props.hostMode], (next, old) => {
   if (studyHost && old && next[2] !== old[2]) configureConversation(null, undefined, true)
   sync()
 }, { immediate: true, flush: 'sync' })

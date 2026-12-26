@@ -205,3 +205,20 @@ it('carries revision, validation and staged changes across streamed study turns 
     view.unmount()
   }
 })
+
+it.each([
+  ['/proxy/pythia/chat', undefined],
+  [endpoint, 'atlas'],
+] as const)('sends ATLAS requests to %s without a study registry', async (chatEndpoint, hostMode) => {
+  const request = vi.fn(async (_url: string, _init: RequestInit) => stream())
+  vi.stubGlobal('fetch', request)
+  const view = mount(App, { props: { ...host(), chatEndpoint, hostMode }, global: ui() })
+  await flushPromises()
+  expect(view.get('form input').attributes('placeholder')).toContain('Describe')
+  expect(view.find('[data-testid="auto-approve"]').exists()).toBe(true)
+  await view.get('.starter').trigger('click')
+  await vi.waitFor(() => expect(request).toHaveBeenCalledOnce())
+  const [url, init] = request.mock.calls[0]
+  expect(url).toBe(chatEndpoint)
+  expect(JSON.parse(String(init.body)).metadata.sourceKey).toBe('EUNOMIA')
+})
