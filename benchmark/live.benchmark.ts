@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 import { instrument } from './experiment.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import { test, expect } from '../tests/e2e/harness'
@@ -12,8 +13,14 @@ import { expression, sample, pin } from './library.mjs'
 import { blindCases, reusable, retiredCases, retrieval, blocked } from './tasks.mjs'
 
 const mode = process.env.BENCH_MODE
-const pool = mode === 'blind' ? blindCases(BLIND) : mode === 'reuse' ? reusable :
+const partition = process.env.BENCH_REVIEWED
+if (partition && mode !== 'blind') throw Error('Reviewed partitions require BENCH_MODE=blind')
+// Resolve the optional clinical protocol only on explicit opt-in. Fail closed
+// if the protocol is unavailable or lacks approved cases.
+const pool = partition ? createRequire(import.meta.url)('./clinical-review.mjs').approved(undefined, partition)
+  : mode === 'blind' ? blindCases(BLIND) : mode === 'reuse' ? reusable :
   mode === 'retired' ? retiredCases : []
+if (partition && !pool.length) throw Error('No approved cases in ' + partition)
 if (mode && !pool.length) throw Error('Choose blind, reuse or retired')
 const count = process.env.SAMPLE_SIZE === 'all' ? pool.length : Number(process.env.SAMPLE_SIZE ?? 1)
 const selected = mode ? sample(pool, count, process.env.SEED) : []
