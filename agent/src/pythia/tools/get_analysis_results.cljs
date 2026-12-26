@@ -120,20 +120,28 @@
   (let [n (:conceptName r)]
     (if (and (seq n) (not= n "No matching concept")) n (:covariateName r))))
 
+(defn- suppressed? [r]
+  (or (true? (:suppressed r)) (true? (:isSuppressed r))
+      (and (number? (:count r)) (neg? (:count r)))))
+
 (defn- prevalence [row]
   ;; Only the execution's own average is tied to this result. The current
   ;; generation can have a different denominator even on the same source.
   (let [p (:avg row)]
-    (when (and (number? p) (<= 0 p 1)) p)))
+    (when (and (not (suppressed? row)) (number? p) (<= 0 p 1)) p)))
 
 (defn- pct1 [x] (when (number? x) (/ (js/Math.round (* 1000.0 x)) 10.0)))
 
 (defn- prevalence-row [r]
-  {:covariate (covariate-label r) :count (:count r) :pct (pct1 (prevalence r))})
+  (if (suppressed? r)
+    {:covariate (covariate-label r) :suppressed true}
+    {:covariate (covariate-label r) :count (:count r) :pct (pct1 (prevalence r))}))
 
 (defn- distribution-row [r]
-  (merge {:covariate (covariate-label r)}
-         (select-keys r [:count :avg :stdDev :min :p25 :median :p75 :max])))
+  (if (suppressed? r)
+    {:covariate (covariate-label r) :suppressed true}
+    (merge {:covariate (covariate-label r)}
+           (select-keys r [:count :avg :stdDev :min :p25 :median :p75 :max]))))
 
 (defn- analysis-rows [analysis-name rows top-n]
   (cond
@@ -152,16 +160,16 @@
 
 (defn- largest-differences
   "Binary covariates that differ most (standardised difference) between the
-   first two cohorts; a covariate missing from one cohort counts as 0%."
+   first two cohorts. Compare only reported pairs within the same analysis."
   [rows [a b] top-n]
   (let [prev (filter #(= "PREVALENCE" (:resultType %)) rows)
-        by-cov (group-by :covariateId prev)]
+        by-cov (group-by (juxt :analysisName :covariateId) prev)]
     (->> by-cov
          (keep (fn [[_ rs]]
                  (let [ra (some #(when (= a (:cohortId %)) %) rs)
                        rb (some #(when (= b (:cohortId %)) %) rs)
-                       pa (if ra (prevalence ra) 0)
-                       pb (if rb (prevalence rb) 0)]
+                       pa (prevalence ra)
+                       pb (prevalence rb)]
                    (when (and (some? pa) (some? pb))
                      (let [sd (std-diff pa pb)
                            separated? (= 1 (js/Math.abs (- pa pb)))]
@@ -169,8 +177,8 @@
                          (cond-> {:covariate (covariate-label (or ra rb))
                                   :analysis (:analysisName (or ra rb))
                                   :pct-first (pct1 pa) :pct-second (pct1 pb) :std-diff sd}
-                           separated? (assoc :complete-separation true))))))))
-         (sort-by #(if (:complete-separation %) js/Number.NEGATIVE_INFINITY (- (js/Math.abs (:std-diff %)))))
+                           separated? (assoc :possible-separation true))))))))
+         (sort-by #(if (:possible-separation %) js/Number.NEGATIVE_INFINITY (- (js/Math.abs (:std-diff %)))))
          (take top-n)
          vec)))
 
@@ -240,8 +248,29 @@
 (defn- ir-executed-source [info source-key key-by-id]
   (when (ir-execution info source-key key-by-id) source-key))
 
+(defn- require-result [path opts]
+  ;; Optional metadata may be unavailable. Execution and report requests
+  ;; must succeed before we make a statement about the study population.
+  (-> (webapi/request-status "GET" path opts)
+      (.then (fn [{:keys [status body]}]
+               (let [array? (or (str/ends-with? path "/generation")
+                                (str/ends-with? path "/info")
+                                (and (str/starts-with? path "/cohort-characterization/")
+                                     (str/ends-with? path "/result")))]
+                 (if (and (= 200 status)
+                          (if array? (and (sequential? body) (every? map? body)) (map? body)))
+                   body
+                   (throw (ex-info "Cannot read analysis results"
+                                   {:status status
+                                    :error (str "WebAPI " path " "
+                                                (case status
+                                                  0 "could not be reached"
+                                                  200 "returned an invalid response"
+                                                  (str "returned HTTP " status))
+                                                ". Results unavailable. Do not infer an empty cohort.")}))))))))
+
 (defn- pathway-results [id source-key top-n auth]
-  (-> (webapi/request "GET" (str "/pathway-analysis/" id "/generation") {:auth auth})
+  (-> (require-result (str "/pathway-analysis/" id "/generation") {:auth auth})
       (.then
        (fn [execs]
          (let [exec (latest-completed execs source-key)]
@@ -249,7 +278,7 @@
              (js/Promise.resolve
               {:error (str "No completed generation found for pathway analysis " id " on " source-key ". Run generate_analysis first.")})
              (-> (js/Promise.all
-                  #js [(webapi/request "GET" (str "/pathway-analysis/generation/" (:id exec) "/result") {:auth auth})
+                  #js [(require-result (str "/pathway-analysis/generation/" (:id exec) "/result") {:auth auth})
                        (cohort-catalog auth)])
                  (.then
                   (fn [[result catalog]]
@@ -268,7 +297,7 @@
                          :interpretation (pathway-interpretation summary)}))))))))))) 
 
 (defn- characterization-results [id source-key {:keys [top-n] :as opts} auth]
-  (-> (webapi/request "GET" (str "/cohort-characterization/" id "/generation") {:auth auth})
+  (-> (require-result (str "/cohort-characterization/" id "/generation") {:auth auth})
       (.then
        (fn [execs]
          (let [exec (latest-completed execs source-key)]
@@ -279,7 +308,7 @@
                             (str " (latest run: " (:status latest) ")"))
                           ". Run generate_analysis first.")}
              (-> (js/Promise.all
-                  #js [(webapi/request "GET" (str "/cohort-characterization/generation/" (:id exec) "/result")
+                  #js [(require-result (str "/cohort-characterization/generation/" (:id exec) "/result")
                                        {:auth auth})
                        (cohort-catalog auth)
                        (sources/key-by-id auth)])
@@ -304,7 +333,7 @@
                                 :interpretation
                                 (if (zero? (:result-rows summary))
                                   "The run completed but produced no feature rows — check that the cohorts are generated and not empty on this source."
-                                  "Describe each cohort from its demographics and distributions, then the most common conditions/drugs (pct = rounded execution prevalence; current-persons is a separate live count, never the historical denominator). When there are two cohorts, lead with largest-differences, highlighting complete separation where the standardized difference is undefined: |std-diff| above 0.1 is a meaningful imbalance. Only the top-N binary covariates per analysis are listed; pass search to look up a specific one.")}))))))))))))))
+                                  "Describe each cohort from its demographics and distributions, then the most common conditions/drugs (pct = rounded execution prevalence; current-persons is a separate live count, never the historical denominator). When there are two cohorts, lead with largest-differences, comparing only observed pairs. Missing or suppressed values are unknown. Rounded 0% and 100% suggest possible separation only, with undefined standardized difference: |std-diff| above 0.1 is a meaningful imbalance. Only the top-N binary covariates per analysis are listed; pass search to look up a specific one.")}))))))))))))))
 
 (defn- fetch-reports [pairs fetch-one]
   ;; Bound concurrent requests without dropping any target/outcome pairs.
@@ -318,8 +347,8 @@
 
 (defn- ir-results [id source-key auth]
   (-> (js/Promise.all
-       #js [(webapi/request "GET" (str "/ir/" id) {:auth auth})
-            (webapi/request "GET" (str "/ir/" id "/info") {:auth auth})
+       #js [(require-result (str "/ir/" id) {:auth auth})
+            (require-result (str "/ir/" id "/info") {:auth auth})
             (sources/key-by-id auth)
             (cohort-catalog auth)])
       (.then
@@ -342,7 +371,7 @@
              :else
              (-> (fetch-reports pairs
                                 (fn [[t o]]
-                                  (webapi/request "GET" (str "/ir/" id "/report/" ran-on)
+                                  (require-result (str "/ir/" id "/report/" ran-on)
                                                   {:auth auth :query {:targetId t :outcomeId o}})))
                  (.then
                   (fn [reports]
@@ -361,7 +390,7 @@
                      :interpretation
                      "Quote cases, person-years and the rate together; a rate without its denominator is not interpretable. Both rates are per 1,000 (person-years or persons), not percentages. Name the time-at-risk window. Flag very low case counts (< 10) as unstable."})))))))))
 
-(defn run [args ctx]
+(defn- read-analysis [args ctx]
   (let [kind (some-> (:analysisType args) str)
         id (parse-id (:analysisId args))
         source-key (or (some-> (:sourceKey args) str) (:source-key ctx) "EUNOMIA")
@@ -381,6 +410,11 @@
                                                                             :search (:search args)}
                                                             auth)
       :else (ir-results id source-key auth))))
+
+(defn run [args ctx]
+  (-> (read-analysis args ctx)
+      (.catch (fn [err]
+                (or (ex-data err) {:error "Unable to read analysis results."})))))
 
 (def tool
   {:name "get_analysis_results"
