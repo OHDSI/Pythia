@@ -1,11 +1,17 @@
 # Releasing Pythia
 
-The [release workflow](../.github/workflows/publish.yml) publishes two npm packages to GitHub Packages from one immutable Git tag.
+The [release workflow](../.github/workflows/publish.yml) publishes two unscoped public packages to npmjs.org from one immutable Git tag.
 
-- [@ohdsi/pythia-plugin](https://github.com/orgs/OHDSI/packages/npm/package/pythia-plugin) contains the ATLAS browser bundle.
-- [@ohdsi/pythia-agent](https://github.com/orgs/OHDSI/packages/npm/package/pythia-agent) contains the Trex agent, tools and evaluations.
+- [pythia-plugin](https://www.npmjs.com/package/pythia-plugin) contains the ATLAS browser bundle. Copy the contents of `dist/` to the host’s existing Pythia plugin directory.
+- [pythia-agent](https://www.npmjs.com/package/pythia-agent) contains the Trex agent, tools and evaluations. Deploy the **contents of `plugin/`** to the Trex plugin directory. The inner manifest retains `@ohdsi/pythia-agent` for authentication and routing at `/plugins/ohdsi/pythia`.
 
-The workflow does not publish to npmjs.org or Azure Artifacts. GitHub Actions uses the repository's token. Grant the repository write access to both packages and restrict who can create or move release tags.
+The scoped packages on GitHub Packages are historical releases. Update consumers to use the new names and paths. No Azure Artifacts credentials are needed.
+
+## Publishing access
+
+Store the npm token as `NPMJS` in the GitHub environment `npm`. The token must support unattended public publishing and creation of both names on first release. Restrict access to the environment and protect release tags. The GitHub token creates the GitHub release only.
+
+Before uploading either package the workflow checks both names on npmjs.org. An HTTP 404 allows an initial publication attempt. Only a successful publish claims a name. For an existing name the token owner must be listed as a maintainer. A registry error or conflicting version stops the release.
 
 ## Choose a tag
 
@@ -39,4 +45,4 @@ GITHUB_REF_NAME=v0.2.0-rc.1 node scripts/release/packages.mjs pack "$out"
 (cd "$out" && sha256sum -c SHA256SUMS)
 ```
 
-Publishing is not atomic. If one package fails, rerun the failed job from the original workflow run to reuse its exact archives. Both registry entries are checked before upload. A version already present is skipped only if its SHA-512 integrity matches. If metadata is unavailable, check package read access. If the contents differ, investigate and release a fresh version. Never move a published tag.
+Publishing is not atomic. If one package fails, rerun the failed job from the original workflow run to reuse its exact archives. Both registry entries are checked before upload. A version already present is skipped only if its SHA-512 integrity matches. If metadata is unavailable, check npm registry availability and publisher permissions. If the contents differ, investigate and release a fresh version. Never move a published tag.

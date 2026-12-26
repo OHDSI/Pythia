@@ -191,4 +191,4 @@ mutation testing and live evaluations.
 
 ## Releases
 
-The [release guide](docs/releases.md) covers version tags, GitHub Packages, prerelease channels and archive verification.
+The [release guide](docs/releases.md) covers version tags, public npm packages (`pythia-plugin` and `pythia-agent`), prerelease channels and archive verification.

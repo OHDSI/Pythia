@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { inspect, pack, pending, release } from './packages.mjs'
+import { inspect, lookup, pack, pending, release } from './packages.mjs'
 
 test('stable and prerelease tags follow the Sibyl channels', () => {
   assert.deepEqual(release('v1.2.0'), { version: '1.2.0', channel: 'latest' })
@@ -39,7 +39,7 @@ test('both archives carry the same tag version and require built entry points', 
   assert.throws(() => pack(config, output, root), /Missing agent\/tools/)
   writeFileSync(join(agent, 'agent/tools/_build/tools.js'), 'fixture')
   const archives = pack(config, output, root)
-  assert.deepEqual(archives.map(p => p.name), ['@ohdsi/pythia-plugin', '@ohdsi/pythia-agent'])
+  assert.deepEqual(archives.map(p => p.name), ['pythia-plugin', 'pythia-agent'])
   assert.deepEqual(readFileSync(join(root, 'package.json')), readFileSync('package.json'))
   assert.throws(() => inspect(release('v4.3.2'), output), /Missing/)
   writeFileSync(join(output, 'unexpected.tgz'), 'fixture')
@@ -53,4 +53,17 @@ test('a retry skips only matching bytes and checks both packages before publishi
   assert.deepEqual(await pending(packages, '1.2.4', read), packages)
   await assert.rejects(pending(packages, '1.2.3', () => read('plugin')), /matching published bytes for agent/)
   await assert.rejects(pending(packages, '1.2.3', () => ({ '1.2.3': {} })), /matching published bytes/)
+})
+
+test('public npm preflight accepts free names and verifies existing maintainers', async () => {
+  const name = 'pythia-agent'
+  const free = await lookup(name, 'publisher', url => {
+    assert.equal(url, 'https://registry.npmjs.org/pythia-agent')
+    return new Response(null, { status: 404 })
+  })
+  assert.deepEqual(free, {})
+  const owned = () => Response.json({ name, maintainers: [{ name: 'publisher' }], versions: { '1.0.0': {} } })
+  assert.deepEqual(await lookup(name, 'publisher', owned), { '1.0.0': {} })
+  await assert.rejects(lookup(name, 'another-user', owned), /not a maintainer/)
+  await assert.rejects(lookup(name, 'publisher', () => new Response(null, { status: 503 })), /503/)
 })
