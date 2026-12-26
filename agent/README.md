@@ -11,7 +11,8 @@ which this plugin is authored against; see that directory's `README.md` for
 the day-to-day agents-plugin contract and `COMPAT.md` for exactly where
 trex's runtime matches real eve and where it diverges).
 
-The published package is `@ohdsi/pythia-agent`, declaring one agent named `pythia`
+The public npm package is `pythia-agent`. Deploy the contents of its `plugin/` directory.
+The inner manifest keeps the scoped identity `@ohdsi/pythia-agent`, declaring one agent named `pythia`
 in `plugin/package.json`'s `trex.agents`. trex derives the mount point from
 the plugin's npm scope and the agent name (`/<scope>/<name>/...`), so this
 agent is served at **`/plugins/ohdsi/pythia/*`** — not `/plugins/pythia/pythia`
@@ -45,7 +46,7 @@ agent/
   package.json           build/sync/dist/smoke scripts
   out/                   build output (gitignored): tools.js
 
-  plugin/                the MOUNTABLE plugin directory (self-contained, published as @ohdsi/pythia-agent)
+  plugin/                the MOUNTABLE plugin directory (self-contained, inside the pythia-agent archive)
     package.json         @ohdsi/pythia-agent, trex.agents -> [{name: "pythia", dir: "agent", env: {...}}]
     agent/                the eve-layout agent directory (TREX_AGENT_DIR at runtime)
       instructions.md     GENERATED, committed (by gen-instructions.mjs)
@@ -198,7 +199,7 @@ npm run evals -- --tag workflow   # subset by tag; ids also work (npm run evals 
 
 One runner quirk: eve's eval CLI verifies that the target's `/eve/v1/info`
 agent name matches the invoking directory's `package.json` name
-(scope-stripped). Our package is `@ohdsi/pythia-agent` (-> `pythia-agent`)
+(scope-stripped). The plugin manifest name is `@ohdsi/pythia-agent` (-> `pythia-agent`)
 but the agent's mounted name is `pythia`, so `run-evals.sh` invokes eve from
 `plugin/eval-root/` — a tiny eval-project root whose `package.json` is named
 `pythia`, with symlinks back to the shared `plugin/evals/` and `plugin/.eve/`.
