@@ -38,9 +38,7 @@ export class PythiaPanel {
       .filter({ hasNot: this.page.locator('[data-testid="pythia-attachment-errors"]') }).first()
   }
 
-  // Auto-approve is a per-browser preference stored in localStorage; turning it
-  // on before the app loads means every proposal is accepted through ATLAS's
-  // real apply path, without the test having to win races against the cards.
+  // Choose the account preference through the panel after sign-in.
   static async prepare(page: Page): Promise<void> {
     await page.addInitScript(() => {
       try {
