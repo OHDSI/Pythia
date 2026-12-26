@@ -25,6 +25,7 @@ export interface MessageBus {
 export type Translator = (key: string, defaultValue?: string) => string
 
 export interface PluginProps {
+  hostMode?: 'atlas' | 'sibyl'
   chatEndpoint?: string
   name: string
   mountParcel?: unknown
@@ -54,6 +55,7 @@ const vueLifecycles = singleSpaVue({
     render() {
       return h(App, {
         name: (this as PluginProps).name,
+        hostMode: 'hostMode' in this ? (this as PluginProps).hostMode : undefined,
         chatEndpoint: 'chatEndpoint' in this ? (this as PluginProps).chatEndpoint : undefined,
         authContext: (this as PluginProps).authContext,
         messageBus: (this as PluginProps).messageBus,

@@ -32,7 +32,7 @@ it('forwards a study endpoint through the real parcel and waits for the editor r
   const domElement = document.createElement('div')
   document.body.append(domElement)
   const props = {
-    ...host(), domElement, chatEndpoint:'/trex/pythia/chat',
+    ...host(), domElement, hostMode: 'sibyl' as const, chatEndpoint: '/custom/study/chat',
     singleSpa: {}, mountParcel: vi.fn(),
     t: (_key:string, fallback:string) => fallback,
   }
