@@ -164,3 +164,44 @@ it('drops an authenticated request if access is revoked during token refresh', a
   await pending
   expect(request).not.toHaveBeenCalled()
 })
+
+it('carries revision, validation and staged changes across streamed study turns without saving', async () => {
+  const tools = registry('review')
+  const patch = { revision: 'r1', changes: [{ field: 'title', value: 'Candidate protocol' }] }
+  const script = [
+    ['sibyl_get_study', {}, { revision: 'r1' }],
+    ['sibyl_validate_proposal', patch, { valid: true }],
+    ['sibyl_propose_changes', patch, { staged: true }],
+  ] as const
+  let step = 0
+  tools.call.mockImplementation(async () => ({ content: [{ type:'text', text:JSON.stringify(script[step++][2]) }] }))
+  const bodies: string[] = []
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    bodies.push(String(init.body))
+    const index = bodies.length - 1
+    if (index >= script.length) return stream()
+    const [toolName, input] = script[index]
+    const frames = [
+      { type:'start', messageId:'reply-' + index }, { type:'start-step' },
+      { type:'tool-input-available', toolName, toolCallId:'call-' + index, input },
+      { type:'finish-step' }, { type:'finish', finishReason:'tool-calls' },
+    ]
+    return new Response(frames.map(f => 'data: ' + JSON.stringify(f) + '\n\n').join('') + 'data: [DONE]\n\n',
+      { headers:{'content-type':'text/event-stream','x-vercel-ai-ui-message-stream':'v1'} })
+  })
+  const props = { ...host(), chatEndpoint:endpoint }
+  const view = mount(App, { props, global:ui() })
+  try {
+    await flushPromises()
+    await getChatInstance().sendMessage({ text:'Review the study and stage a title change' })
+    await vi.waitFor(() => expect(bodies).toHaveLength(4))
+    expect(tools.call.mock.calls).toEqual(script.map(([name, input]) => [name, input]))
+    for (const [index, [, , result]] of script.entries()) {
+      expect(JSON.stringify(JSON.parse(bodies[index + 1]).messages)).toContain(JSON.stringify(result).replaceAll('"', '\\"'))
+    }
+    expect(props.messageBus.request).not.toHaveBeenCalled()
+    expect(JSON.stringify(localStorage)).not.toContain('Candidate protocol')
+  } finally {
+    view.unmount()
+  }
+})
