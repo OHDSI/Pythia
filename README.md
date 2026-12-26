@@ -188,3 +188,7 @@ With the demo stack running, `npm run test:stack` exercises both approval
 modes and the reference phenotypes without a model key. See the
 [coverage plan and test guide](docs/testing-coverage-plan.md) for CI gates,
 mutation testing and live evaluations.
+
+## Releases
+
+The [release guide](docs/releases.md) covers version tags, GitHub Packages, prerelease channels and archive verification.

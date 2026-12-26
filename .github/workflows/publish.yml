@@ -1,86 +1,113 @@
-name: Publish Pythia packages
-
-# Publishes both Pythia artifacts to GitHub Packages under @ohdsi:
-#   - @ohdsi/pythia-plugin  (frontend: vite SystemJS bundle -> dist/)
-#   - @ohdsi/pythia-agent    (backend: shadow-cljs Deno fn -> agent/plugin/)
-# d2e installs them at image-build time (the atlas plugin pulls pythia-plugin
-# like @ohdsi/atlas3; the trex image pulls pythia-agent via PLUGINS_FROM_REGISTRY).
-#
-# Branch builds publish a prerelease version under the `develop` dist-tag; a
-# `v*` git tag publishes that exact version under `latest`.
+name: Release Pythia
 
 on:
   push:
-    branches: [main, develop]
     tags: ['v*']
-  workflow_dispatch:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - '.github/workflows/publish.yml'
+      - 'scripts/release/**'
+      - 'package.json'
+      - 'agent/plugin/package.json'
 
 permissions:
   contents: read
-  packages: write
+
+concurrency:
+  group: pythia-release-${{ github.event_name == 'push' && 'tags' || github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  publish:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: pythia-plugin       # frontend
-            build_dir: .
-            build_cmd: npm run build
-            publish_dir: .
-          - name: pythia-agent        # backend (shadow-cljs needs a JDK)
-            build_dir: agent
-            build_cmd: npm run dist
-            publish_dir: agent/plugin
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      channel: ${{ steps.config.outputs.channel }}
     steps:
       - uses: actions/checkout@v4
-
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '24.x'
-          registry-url: 'https://npm.pkg.github.com'
-          scope: '@ohdsi'
-
-      # shadow-cljs (agent build) needs Java; harmless for the frontend build.
+          node-version: 24
+      - name: Verify tag and branch ancestry
+        id: config
+        if: github.event_name == 'push'
+        run: |
+          node scripts/release/packages.mjs config >> "$GITHUB_OUTPUT"
+          git merge-base --is-ancestor HEAD origin/develop ||
+            git merge-base --is-ancestor HEAD origin/main ||
+            { echo 'Tag must point to a commit on develop or main.' >&2; exit 1; }
+      - run: node --test scripts/release/packages.test.mjs
+      - name: Build browser plugin
+        run: |
+          npm ci
+          npm run type-check
+          npm run build
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
-
-      # The agent's sync step (gen-wrappers/gen-instructions) runs under Deno;
-      # harmless for the frontend build.
+          java-version: 21
+          cache: maven
+          cache-dependency-path: agent/shadow-cljs.edn
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-
-      - name: Build ${{ matrix.name }}
-        working-directory: ${{ matrix.build_dir }}
+      - name: Build and verify Trex agent
+        working-directory: agent
         run: |
           npm ci
-          ${{ matrix.build_cmd }}
-
-      - name: Compute version + dist-tag
-        id: ver
-        working-directory: ${{ matrix.publish_dir }}
+          npm test
+          npm run dist
+          npm run smoke
+          node --test test/deployed-results.test.mjs
+          git diff --exit-code --stat -- plugin
+      - name: Pack both distributions and verify checksums
         run: |
-          BASE="$(node -p "require('./package.json').version")"
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            VERSION="${GITHUB_REF_NAME#v}"
-            DIST_TAG="latest"
-          else
-            SHORT_SHA="$(echo "${GITHUB_SHA}" | cut -c1-7)"
-            VERSION="${BASE}-${GITHUB_REF_NAME//\//-}.${GITHUB_RUN_NUMBER}.g${SHORT_SHA}"
-            DIST_TAG="${GITHUB_REF_NAME//\//-}"
-          fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "dist_tag=$DIST_TAG" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then export GITHUB_REF_NAME=v0.0.0-rc.0; fi
+          node scripts/release/packages.mjs pack release
+          cd release
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: release-packages
+          path: release/
+          if-no-files-found: error
+          compression-level: 0
 
-      - name: Publish ${{ matrix.name }}
-        working-directory: ${{ matrix.publish_dir }}
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-packages
+          path: release
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://npm.pkg.github.com
+          scope: '@ohdsi'
+      - name: Publish verified archives to GitHub Packages
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/release/packages.mjs publish release
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHANNEL: ${{ needs.build.outputs.channel }}
         run: |
-          npm version "${{ steps.ver.outputs.version }}" --no-git-tag-version --allow-same-version
-          npm publish --tag "${{ steps.ver.outputs.dist_tag }}"
+          args=()
+          if [[ "$CHANNEL" == next ]]; then args+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes "${args[@]}" \
+            release/*.tgz release/SHA256SUMS
