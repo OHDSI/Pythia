@@ -1,9 +1,10 @@
+import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { inspect, lookup, pack, pending, release } from './packages.mjs'
+import { inspect, lookup, pack, pending, release, verifyAncestry } from './packages.mjs'
 
 test('stable and prerelease tags follow the Sibyl channels', () => {
   assert.deepEqual(release('v1.2.0'), { version: '1.2.0', channel: 'latest' })
@@ -66,4 +67,25 @@ test('public npm preflight accepts free names and verifies existing maintainers'
   assert.deepEqual(await lookup(name, 'publisher', owned), { '1.0.0': {} })
   await assert.rejects(lookup(name, 'another-user', owned), /not a maintainer/)
   await assert.rejects(lookup(name, 'publisher', () => new Response(null, { status: 503 })), /503/)
+})
+
+test('a detached release commit remains eligible when develop is renamed to main', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'pythia-branches-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+  const commit = message => git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.com',
+    'commit', '--allow-empty', '-qm', message)
+  git('init', '-q', '-b', 'develop')
+  commit('release')
+  const releaseCommit = git('rev-parse', 'HEAD')
+  commit('later change')
+  git('update-ref', 'refs/remotes/origin/develop', 'HEAD')
+  git('switch', '-q', '--detach', releaseCommit)
+  verifyAncestry(cwd)
+  git('update-ref', 'refs/remotes/origin/main', 'develop')
+  git('update-ref', '-d', 'refs/remotes/origin/develop')
+  verifyAncestry(cwd)
+  commit('unmerged feature')
+  git('update-ref', 'refs/remotes/origin/develop/feature', 'HEAD')
+  assert.throws(() => verifyAncestry(cwd), /develop or main/)
 })

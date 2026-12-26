@@ -25,6 +25,14 @@ const manifest = (dir, pkg) => writeFileSync(join(dir, 'package.json'), JSON.str
 const run = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, encoding: 'utf8' })
 const filename = (name, version) => name + '-' + version + '.tgz'
 
+// A tag checkout has a detached HEAD. Either branch may be absent during a rename.
+export function verifyAncestry(cwd = process.cwd()) {
+  const branches = run('git', ['for-each-ref', '--contains=HEAD', '--format=%(refname)',
+    'refs/remotes/origin/develop', 'refs/remotes/origin/main'], cwd).split('\n')
+  if (!branches.some(ref => ref === 'refs/remotes/origin/develop' || ref === 'refs/remotes/origin/main'))
+    throw Error('Tag must point to a commit on develop or main.')
+}
+
 // Only stage distributable files. Never rewrite the checkout or its lockfiles.
 export function pack(config, output, root = process.cwd()) {
   mkdirSync(output, { recursive: true })
@@ -104,6 +112,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const [, , command, output] = process.argv
   const config = release(process.env.GITHUB_REF_NAME)
   if (command === 'config') {
+    verifyAncestry()
     console.log('version=' + config.version)
     console.log('channel=' + config.channel)
   } else if (command === 'pack') {

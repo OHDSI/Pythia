@@ -35,11 +35,7 @@ jobs:
       - name: Verify tag and branch ancestry
         id: config
         if: github.event_name == 'push'
-        run: |
-          node scripts/release/packages.mjs config >> "$GITHUB_OUTPUT"
-          git merge-base --is-ancestor HEAD origin/develop ||
-            git merge-base --is-ancestor HEAD origin/main ||
-            { echo 'Tag must point to a commit on develop or main.' >&2; exit 1; }
+        run: node scripts/release/packages.mjs config >> "$GITHUB_OUTPUT"
       - run: node --test scripts/release/packages.test.mjs
       - name: Build browser plugin
         run: |

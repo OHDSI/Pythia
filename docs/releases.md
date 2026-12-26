@@ -24,16 +24,30 @@ Use a reviewed commit that includes the new workflow and is reachable from `deve
 | `v0.2.0-rc.1` | `0.2.0-rc.1` | `next` | Prerelease |
 | `v0.2.0` | `0.2.0` | `latest` | Stable |
 
-Use increasing versions and wait for each release to finish before pushing the next tag. An example candidate release from develop is shown below. The final command starts publication.
+Use increasing versions and wait for each release to finish before pushing the next tag. This example follows the current default branch, including after a rename from `develop` to `main`. The final command starts publication.
 
 ```sh
-git fetch origin develop main --tags
-git log -1 origin/develop
-git tag -a v0.2.0-rc.1 origin/develop -m "Pythia 0.2.0 release candidate 1"
+git fetch origin --prune --tags
+git remote set-head origin --auto
+git log -1 origin/HEAD
+git tag -a v0.2.0-rc.1 origin/HEAD -m "Pythia 0.2.0 release candidate 1"
 git push origin refs/tags/v0.2.0-rc.1
 ```
 
 The workflow builds and checks both packages before granting the publish job write permissions. It attaches both tarballs and `SHA256SUMS` to the GitHub release. After downloading them to the same directory, run `sha256sum -c SHA256SUMS`.
+
+## Renaming the default branch
+
+Use GitHub’s branch rename operation on `develop` to retain its history and retarget open pull requests. The workflows accept either branch name, even when only one exists. Renaming does not publish a package. Verify any external branch rules, deployment policies and downstream references after the rename.
+
+For an existing clone with a local `develop` branch and no local `main`, update tracking after the remote rename.
+
+```sh
+git branch -m develop main
+git fetch origin --prune
+git branch --set-upstream-to=origin/main main
+git remote set-head origin --auto
+```
 
 ## Local checks and recovery
 
