@@ -14,6 +14,8 @@ export type Exit =
 export interface CohortLogic {
   // At most one episode per person (a First limit at entry, on qualifying
   // events when there are qualifying criteria, or on the final cohort).
+  priorDays: number
+  postDays: number
   onePerPerson: boolean
   exit: Exit
   // "No earlier index event within N days" rules, in days (Infinity = ever).
@@ -122,17 +124,22 @@ export async function cohortLogic(api: WebApi, sourceKey: string, expr: CohortEx
     }
   }
 
-  return { onePerPerson: onePerPerson(expr), exit: exitOf(expr), washouts: [...new Set(washouts)].sort((a, b) => a - b), exclusions, entryAge }
+  const window = (expr.PrimaryCriteria as { ObservationWindow?: { PriorDays?: number; PostDays?: number } })?.ObservationWindow
+  return { priorDays: Number(window?.PriorDays ?? 0), postDays: Number(window?.PostDays ?? 0),
+    onePerPerson: onePerPerson(expr), exit: exitOf(expr), washouts: [...new Set(washouts)].sort((a, b) => a - b), exclusions, entryAge }
 }
 
 const near = (a: number, b: number) => a === b || Math.abs(a - b) <= Math.max(1, 0.1 * Math.max(Math.abs(a), Math.abs(b)))
 const days = (d: number) => (d === DAYS_EVER ? 'any time' : `${d} days`)
 const exitText = (x: Exit) =>
-  x.kind === 'fixed offset' ? `${x.days} days after ${x.from}` : x.kind === 'continuous exposure' ? `continuous exposure, ${x.gapDays}-day gaps` : x.kind
+  x.kind === 'fixed offset' ? `${x.days} days after ${x.from}` : x.kind === 'continuous exposure' ? `continuous exposure, ${x.gapDays}-day gaps and ${x.offsetDays}-day offset` : x.kind
 
 // Every way the built cohort's logic differs from the reference's, in words.
 export function compareLogic(built: CohortLogic, ref: CohortLogic): string[] {
   const out: string[] = []
+  for (const field of ['priorDays', 'postDays'] as const) {
+    if (built[field] !== ref[field]) out.push(`observation ${field}: reference ${ref[field]}, built ${built[field]}`)
+  }
   if (built.onePerPerson !== ref.onePerPerson) {
     out.push(ref.onePerPerson ? 'reference keeps one episode per person; built cohort keeps every event' : 'reference keeps every event; built cohort keeps one per person')
   }
@@ -141,7 +148,7 @@ export function compareLogic(built: CohortLogic, ref: CohortLogic): string[] {
   const exitMatches = be.kind === re.kind && (
     be.kind === 'end of observation' ||
     (be.kind === 'fixed offset' && re.kind === 'fixed offset' && be.from === re.from && near(be.days, re.days)) ||
-    (be.kind === 'continuous exposure' && re.kind === 'continuous exposure' && near(be.gapDays, re.gapDays)))
+    (be.kind === 'continuous exposure' && re.kind === 'continuous exposure' && near(be.gapDays, re.gapDays) && be.offsetDays === re.offsetDays))
   if (!exitMatches) out.push(`exit: reference ends at ${exitText(re)}, built at ${exitText(be)}`)
 
   for (const w of ref.washouts) {
