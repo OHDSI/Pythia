@@ -1,0 +1,130 @@
+name: Phenotype model comparison
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [blind, reuse, retired]
+        default: blind
+      size:
+        description: Number of cases or all
+        default: '2'
+      repeats:
+        type: choice
+        options: ['1', '3', '5']
+        default: '1'
+      shard:
+        description: Playwright shard for large evaluations
+        default: '1/1'
+      seed:
+        default: 'release'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  plan:
+    if: vars.PHENOTYPE_MODELS != '' && vars.PHENOTYPE_MAX_REQUESTS != ''
+    runs-on: ubuntu-latest
+    outputs:
+      modes: ${{ steps.plan.outputs.modes }}
+      size: ${{ steps.plan.outputs.size }}
+      seed: ${{ steps.plan.outputs.seed }}
+    steps:
+      - id: plan
+        env:
+          MODE: ${{ inputs.mode }}
+          SIZE: ${{ inputs.size }}
+          SEED: ${{ inputs.seed }}
+        run: |
+          if [ -n "$MODE" ]; then
+            modes="[\"$MODE\"]"
+          else
+            modes='["reuse","blind"]'
+            SEED=$(date -u +%F)
+            SIZE=2
+            if [ "$(date -u +%u)" = 7 ]; then SIZE=10; fi
+            if [ "$(date -u +%d)" = 01 ]; then modes='["retired","reuse","blind"]'; SIZE=16; fi
+          fi
+          [[ "$SEED" =~ ^[a-zA-Z0-9._-]+$ ]]
+          [[ "$SIZE" =~ ^(all|[1-9][0-9]*)$ ]]
+          echo "modes=$modes" >> "$GITHUB_OUTPUT"
+          echo "seed=$SEED" >> "$GITHUB_OUTPUT"
+          echo "size=$SIZE" >> "$GITHUB_OUTPUT"
+  compare:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(vars.PHENOTYPE_MODELS) }}
+        mode: ${{ fromJSON(needs.plan.outputs.modes) }}
+    env:
+      BAO_AGENT_MODEL_SPEC: ${{ matrix.model.id }}
+      BENCH_INPUT_USD: ${{ matrix.model.input }}
+      BENCH_OUTPUT_USD: ${{ matrix.model.output }}
+      BENCH_MAX_REQUESTS: ${{ vars.PHENOTYPE_MAX_REQUESTS }}
+      BENCH_RUN: ${{ github.run_id }}
+      BENCH_MODE: ${{ matrix.mode }}
+      SAMPLE_SIZE: ${{ needs.plan.outputs.size }}
+      SEED: ${{ needs.plan.outputs.seed }}
+      BENCH_LIVE: 'yes'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure Bedrock for this stack
+        env:
+          TOKEN: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
+        run: |
+          test -n "$TOKEN"
+          printf 'AWS_BEARER_TOKEN_BEDROCK=%s\nAWS_REGION=us-east-1\n' "$TOKEN" > .env
+      - uses: ./.github/actions/benchmark-stack
+      - name: Run budgeted evaluation
+        env:
+          SHARD: ${{ inputs.shard || '1/1' }}
+          REPEATS: ${{ inputs.repeats || '1' }}
+        run: npx playwright test -c benchmark/playwright.config.ts live --repeat-each="$REPEATS" --shard="$SHARD"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: metrics-${{ strategy.job-index }}
+          path: benchmark/runs/*/*.json
+          if-no-files-found: error
+      - if: always()
+        run: docker compose down -v
+  report:
+    needs: compare
+    if: always() && needs.compare.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: python3 benchmark/prepare.py
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: metrics-*
+          path: benchmark/runs
+          merge-multiple: true
+      - name: Compare with the latest completed scorecard on this branch
+        env:
+          REQUIRE_LIVE_RESULTS: 'yes'
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prior=$(gh run list --workflow phenotype-models.yml --branch "$GITHUB_REF_NAME" --status completed --limit 10 --json databaseId --jq '.[].databaseId')
+          for id in $prior; do
+            if gh run download "$id" -n phenotype-dashboard -D previous; then break; fi
+          done
+          args=()
+          if [ -f previous/scorecard.json ]; then args+=(previous/scorecard.json); fi
+          node benchmark/dashboard.mjs benchmark/runs "${args[@]}"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phenotype-dashboard
+          path: benchmark/runs/dashboard
+          retention-days: 90

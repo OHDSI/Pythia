@@ -1,0 +1,23 @@
+name: Disposable phenotype stack
+description: Build the local plugin and wait for ATLAS and the agent runtime
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        cache: npm
+    - shell: bash
+      run: |
+        npm ci
+        npm run e2e:assets
+        npx playwright install --with-deps chromium
+        python3 benchmark/prepare.py
+        if [ "${BENCH_MODE:-}" = blind ]; then
+          export COMPOSE_FILE="$PWD/docker-compose.yml:$(node benchmark/blind-stack.mjs)"
+          echo "COMPOSE_FILE=$COMPOSE_FILE" >> "$GITHUB_ENV"
+        fi
+        if [ ! -f .env ]; then cp .env.example .env; fi
+        sh scripts/start-stack.sh
+        curl --retry 12 --retry-delay 5 --retry-all-errors -kfsS https://localhost/WebAPI/info
+        docker compose exec -T atlas3-webapi curl --retry 30 --retry-delay 5 --retry-all-errors -fsS http://127.0.0.1:8001/trex/api/ready
