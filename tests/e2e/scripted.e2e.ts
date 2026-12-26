@@ -8,22 +8,7 @@ import { readFileSync } from 'node:fs'
 
 // Replay only the assistant. Authentication, host capabilities, persistence,
 // vocabulary resolution, generation and the comparison use the real stack.
-function response(turn: number, toolName?: string, input?: object) {
-  const events = [
-    { type: 'start', messageId: 'm' + turn },
-    { type: 'start-step' },
-    ...(toolName
-      ? [{ type: 'tool-input-available', toolCallId: 'c' + turn, toolName, input }]
-      : [
-          { type: 'text-start', id: 'end' },
-          { type: 'text-delta', id: 'end', delta: 'Script complete' },
-          { type: 'text-end', id: 'end' },
-        ]),
-    { type: 'finish-step' },
-    { type: 'finish', finishReason: toolName ? 'tool-calls' : 'stop' },
-  ]
-  return events.map((e) => 'data: ' + JSON.stringify(e) + '\n\n').join('') + 'data: [DONE]\n\n'
-}
+import { response } from './assistant-stream'
 
 async function review(panel: Locator, name: string) {
   await expect(panel.getByText('Gastrointestinal hemorrhage', { exact: true })).toBeVisible()
