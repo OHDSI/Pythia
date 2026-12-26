@@ -25,7 +25,7 @@ export interface MessageBus {
 export type Translator = (key: string, defaultValue?: string) => string
 
 export interface PluginProps {
-  hostMode?: 'atlas' | 'sibyl'
+  hostMode?: string
   chatEndpoint?: string
   name: string
   mountParcel?: unknown

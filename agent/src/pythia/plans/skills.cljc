@@ -11,38 +11,7 @@
    :success       human-readable done condition.")
 
 (def skills
-  {"read-study"
-   {:label "Confirm the active study and research question"
-    :description "Read the revision and editor context. Clarify the estimand and missing design choices."
-    :tools ["sibyl_get_study" "sibyl_get_editor_context" "ask_user"]
-    :success "The study revision, intent and unresolved choices are explicit."}
-
-   "study-cohorts"
-   {:label "Match cohort definitions to study roles"
-    :description "Check existing WebAPI cohorts against the target, comparator and outcome definitions."
-    :tools ["sibyl_search_cohorts" "sibyl_get_study_summary"]
-    :success "Each cohort role has a confirmed definition or an explicit gap."}
-
-   "study-proposal"
-   {:label "Validate a proposed design for investigator review"
-    :description "Check installed module schemas and validate the exact operations against the active revision."
-    :tools ["sibyl_list_study_types" "sibyl_list_modules" "sibyl_get_module_schema"
-            "sibyl_validate_proposal" "sibyl_propose_changes"]
-    :success "The validated diff is presented for review and remains unsaved."}
-
-   "study-review"
-   {:label "Assess design validity and potential bias"
-    :description "Separate validation failures from concerns about timing, confounding and negative controls."
-    :tools ["sibyl_get_validation" "sibyl_get_study_summary" "sibyl_get_module_schema"]
-    :success "Each concern has evidence, consequences and a suggested remedy."}
-
-   "study-protocol"
-   {:label "Draft a protocol with unresolved decisions"
-    :description "Reconcile the draft with the export preview and label assumptions and missing decisions."
-    :tools ["sibyl_get_export_preview" "sibyl_get_validation"]
-    :success "The investigator receives an AI-generated draft linked to the reviewed revision."}
-
-   "find-existing"
+  {"find-existing"
    {:label "Search for an existing artifact to reuse"
     :description "Search saved WebAPI cohorts (and library phenotypes) for a strong match before building anew."
     :tools ["search_existing_cohorts"] :proposal-kind nil :route nil

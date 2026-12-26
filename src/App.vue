@@ -7,7 +7,7 @@ import type { AuthContext, MessageBus, Translator } from './main'
 
 const props = defineProps<{
   name: string
-  hostMode?: 'atlas' | 'sibyl'
+  hostMode?: string
   chatEndpoint?: string
   authContext: AuthContext
   messageBus: MessageBus
@@ -24,10 +24,10 @@ let enabled = true
 let studyHost = false
 function sync() {
   const scope = currentStudy()
-  // Older Sibyl parcels use this path before the editor registry is ready.
+  // Older study parcels use this path before the editor registry is ready.
   // Once a study is detected, losing its registry must never expose ATLAS.
   const legacyStudy = props.hostMode === undefined && props.chatEndpoint === '/trex/pythia/chat'
-  studyHost ||= !!scope || props.hostMode === 'sibyl' || legacyStudy
+  studyHost ||= !!scope || (props.hostMode !== undefined && props.hostMode !== 'atlas') || legacyStudy
   study.value = !!scope
   available.value = !studyHost || (enabled && !!scope && props.authContext.isAuthenticated)
   if (!available.value) {
@@ -48,11 +48,13 @@ watch(() => [props.chatEndpoint, props.authContext.isAuthenticated, props.authCo
   if (studyHost && old && next[2] !== old[2]) configureConversation(null, undefined, true)
   sync()
 }, { immediate: true, flush: 'sync' })
-window.addEventListener('sibyl:context', sync)
-window.addEventListener('sibyl:pythia-enabled', permission)
+// The host owns its event namespace for the lifetime of the parcel.
+const events = props.hostMode && props.hostMode !== 'atlas' ? props.hostMode : 'sibyl'
+window.addEventListener(events + ':context', sync)
+window.addEventListener(events + ':pythia-enabled', permission)
 onBeforeUnmount(() => {
-  window.removeEventListener('sibyl:context', sync)
-  window.removeEventListener('sibyl:pythia-enabled', permission)
+  window.removeEventListener(events + ':context', sync)
+  window.removeEventListener(events + ':pythia-enabled', permission)
   configureConversation(null, undefined, true, null)
 })
 </script>

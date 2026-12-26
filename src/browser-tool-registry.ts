@@ -106,8 +106,13 @@ export async function callBrowserTool(
 // Older hosts without an explicit session must replace their registry when
 // switching studies. Object identity keeps those editors isolated too.
 export type StudySession = string | BrowserToolRegistry
+export function studyPrefix(tools: BrowserToolDescriptor[]): string | undefined {
+  const marker = '_get_study'
+  return tools.find(tool => tool.name.endsWith(marker))?.name.slice(0, -marker.length)
+}
+
 export function currentStudy(): StudySession | null {
   const live = registry()
-  if (!live || !listBrowserTools().some(tool => tool.name === 'sibyl_get_study')) return null
+  if (!live || !studyPrefix(listBrowserTools())) return null
   return live.studySession || live
 }

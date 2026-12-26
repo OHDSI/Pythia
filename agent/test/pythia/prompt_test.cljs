@@ -85,9 +85,7 @@
                   "`set_cohort_expression` with a one-sentence `summary`"]]
     (is (str/includes? prompt/base-prompt phrase) phrase)))
 
-(deftest sibyl-guidance-requires-evidence-and-human-review
-  (doseq [term ["sibyl_get_study" "sibyl_get_editor_context" "sibyl_search_cohorts"
-                "sibyl_validate_proposal" "sibyl_propose_changes" "revision, operations"
-                "AI-generated draft protocol" "negative controls" "time at risk"
-                "immortal time" "confounding" "pending user review"]]
-    (is (str/includes? prompt/base-prompt term) term)))
+(deftest external-study-workflows-are-loaded-on-demand
+  (is (str/includes? prompt/base-prompt "Load it"))
+  (is (str/includes? prompt/base-prompt "If unavailable, stop"))
+  (is (not (str/includes? (str/lower-case prompt/base-prompt) "sibyl"))))

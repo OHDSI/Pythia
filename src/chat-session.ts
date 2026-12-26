@@ -41,6 +41,7 @@ import {
 import {
   callBrowserTool,
   currentStudy,
+  studyPrefix,
   type StudySession,
   listBrowserTools,
   type BrowserToolDescriptor,
@@ -97,14 +98,18 @@ let advertisedBrowserTools = new Set<string>()
 // A future host command must opt in explicitly. A similarly named direct
 // apply, save or execution tool must never silently join study conversations.
 const studyTools = new Set([
-  'sibyl_get_study', 'sibyl_get_editor_context', 'sibyl_get_validation',
-  'sibyl_list_study_types', 'sibyl_list_modules', 'sibyl_get_module_schema',
-  'sibyl_navigate', 'sibyl_search_cohorts', 'sibyl_get_study_summary', 'sibyl_get_export_preview',
-  'sibyl_validate_proposal', 'sibyl_propose_changes',
+  'get_study', 'get_editor_context', 'get_validation',
+  'list_study_types', 'list_modules', 'get_module_schema',
+  'navigate', 'search_cohorts', 'get_study_summary', 'get_export_preview',
+  'validate_proposal', 'propose_changes',
 ])
 
 export function snapshotBrowserTools(): BrowserToolDescriptor[] {
-  const tools = listBrowserTools().filter(tool => !studyScope || studyTools.has(tool.name))
+  const descriptors = listBrowserTools()
+  const prefix = studyPrefix(descriptors)
+  const tools = studyScope
+    ? descriptors.filter(({ name }) => prefix && name.startsWith(prefix + '_') && studyTools.has(name.slice(prefix.length + 1)))
+    : descriptors
   advertisedBrowserTools = new Set(tools.map(t => t.name))
   return tools
 }
@@ -1021,7 +1026,7 @@ export function getChatInstance(): Chat<UIMessage> {
       if (chat !== chatInstance) return
       if (studyScope && (toolCall.toolName === 'navigate_to' || CLIENT_SIDE_TOOLS.has(toolCall.toolName))) {
         chat.addToolResult({ tool: toolCall.toolName, toolCallId: toolCall.toolCallId,
-          output: { success: false, error: 'ATLAS actions are unavailable in Sibyl. Use study proposals.' } })
+          output: { success: false, error: 'ATLAS actions are unavailable in study mode. Use study proposals.' } })
         return
       }
       if (toolCall.toolName === 'navigate_to') {

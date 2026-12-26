@@ -222,3 +222,21 @@ it.each([
   expect(url).toBe(chatEndpoint)
   expect(JSON.parse(String(init.body)).metadata.sourceKey).toBe('EUNOMIA')
 })
+
+it('isolates the registered editor namespace from unrelated commands', async () => {
+  const props = { ...host(), hostMode: 'research', chatEndpoint: '/research/chat' }
+  const view = mount(App, { props, global: ui() })
+  expect(view.find('form').exists()).toBe(false)
+  const tools = ['research_get_study', 'research_validate_proposal', 'research_save', 'other_propose_changes']
+  window.__pythiaClientTools = {
+    version: 1, studySession: 'research-session', call: vi.fn(),
+    list: () => tools.map(name => ({ name, description: name, inputSchema: { type: 'object' } })),
+  }
+  window.dispatchEvent(new Event('research:context'))
+  await flushPromises()
+  expect(view.find('form').exists()).toBe(true)
+  expect(snapshotBrowserTools().map(t => t.name)).toEqual(tools.slice(0, 2))
+  window.dispatchEvent(new CustomEvent('research:pythia-enabled', { detail: false }))
+  await flushPromises()
+  expect(view.find('form').exists()).toBe(false)
+})

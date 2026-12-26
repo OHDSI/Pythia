@@ -3,7 +3,7 @@ defineProps<{ study?: boolean }>()
 const STUDY_STARTERS = [
   'Help me design this study. Ask about missing choices first.',
   'Find existing cohorts for this study and explain the alternatives.',
-  'Explain the current Strategus modules and settings.',
+  'Explain the current study modules and settings.',
   'Review completeness, bias, time at risk, confounding and negative controls.',
   'Draft a protocol from this study and identify unresolved decisions.',
 ]
