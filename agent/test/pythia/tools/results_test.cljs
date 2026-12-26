@@ -78,7 +78,8 @@
                      (is (= ["Men"] (get-in out [:summary :strata-not-shown])))
                      (let [diffs (get-in out [:summary :largest-differences :covariates])
                            t2dm (some #(when (= "Type 2 diabetes" (:covariate %)) %) diffs)]
-                       ;; ordered by |std-diff|; absent from a cohort counts as 0%
+                       ;; ordered by |std-diff|; unpaired covariates cannot be compared
+                       (is (= 1 (count diffs)))
                        (is (= (sort-by - (map #(js/Math.abs (:std-diff %)) diffs))
                               (map #(js/Math.abs (:std-diff %)) diffs)))
                        (is (= [90 50] [(:pct-first t2dm) (:pct-second t2dm)]))
@@ -252,7 +253,7 @@
                   (assoc row :covariateId 2 :cohortId 16 :count 0 :avg 0)]
                  {:names {} :sizes {20 50 16 50} :top-n 10})]
     (is (= 90 (get-in summary [:cohorts 0 :analyses "ConditionGroupEraLongTerm" 1 :pct])))
-    (is (true? (get-in summary [:largest-differences :covariates 0 :complete-separation])))))
+    (is (true? (get-in summary [:largest-differences :covariates 0 :possible-separation])))))
 
 (deftest invalid-generation-with-complete-status
   (async done
@@ -276,3 +277,12 @@
                           (mapv (fn [r] [(get-in r [:target :id]) (get-in r [:outcome :id])]) (:results out))))
                    (is (= 7 (:cases (last (:results out)))))
                    (restore) (done)))))))
+
+(deftest compare-only-reported-matching-prevalence
+  (let [a (nth cc-rows 3)
+        b (assoc a :cohortId 16 :avg 0.1 :count 5)]
+    (doseq [other [(assoc b :suppressed true) (assoc b :isSuppressed true)
+                   (assoc b :count -1) (assoc b :avg nil)
+                   (assoc b :analysisName "Different window")]]
+      (let [out (gar/summarise-characterization [a other] {:names {} :sizes {} :top-n 10})]
+        (is (= [] (get-in out [:largest-differences :covariates])))))))

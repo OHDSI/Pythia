@@ -68,6 +68,21 @@ jobs:
           cache-dependency-path: agent/package-lock.json
       - run: npm ci
       - run: npm test
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Exercise the committed Compose agent
+        run: node --test test/deployed-results.test.mjs
+      - name: Verify generated agent artifacts
+        run: |
+          npm run dist
+          npm run smoke
+          node --test test/deployed-results.test.mjs
+          if [ -n "$(git status --porcelain -- plugin)" ]; then
+            git status --short -- plugin
+            echo "Run npm run dist in agent and commit the refreshed plugin."
+            exit 1
+          fi
 
   deterministic-stack:
     # Playwright 1.59.1 has no Chromium build for Ubuntu 26.04.
