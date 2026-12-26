@@ -381,10 +381,15 @@ interface PersistedSession {
   asks?: Record<string, AskState>
 }
 
+let atlasAccount: string | null | undefined
+function scoped(key: string) {
+  return atlasAccount ? `atlas.${encodeURIComponent(atlasAccount)}.${key}` : key
+}
+
 function safeRead<T>(key: string, fallback: T): T {
   if (typeof localStorage === 'undefined') return fallback
   try {
-    const raw = memory ? memory.get(key) : localStorage.getItem(key)
+    const raw = memory ? memory.get(key) : localStorage.getItem(scoped(key))
     return raw ? (JSON.parse(raw) as T) : fallback
   } catch {
     return fallback
@@ -395,7 +400,7 @@ function safeWrite(key: string, value: unknown) {
   if (typeof localStorage === 'undefined') return
   try {
     if (memory) memory.set(key, JSON.stringify(value))
-    else localStorage.setItem(key, JSON.stringify(value))
+    else localStorage.setItem(scoped(key), JSON.stringify(value))
   } catch {
     // quota exceeded or storage disabled — silently ignore
   }
@@ -468,7 +473,7 @@ function deleteSession(id: string) {
     return
   }
   if (typeof localStorage === 'undefined') return
-  try { localStorage.removeItem(SESSION_KEY(id)) } catch { /* noop */ }
+  try { localStorage.removeItem(scoped(SESSION_KEY(id))) } catch { /* noop */ }
 }
 
 function newSessionId(): string {
@@ -497,9 +502,9 @@ let persistence = effectScope(true)
 
 // Dispose subscriptions before resetting shared refs. Old streams and delayed
 // tool calls must never write into another editor's chat or launch a new POST.
-export function configureConversation(next: StudySession | null, path?: string, forget = false) {
+export function configureConversation(next: StudySession | null, path?: string, forget = false, account?: string | null) {
   const target = chatPath(path)
-  if (!forget && next === studyScope && endpoint === target) return false
+  if (!forget && atlasAccount === account && next === studyScope && endpoint === target) return false
   flushSession?.()
   persistence.stop()
   persistence = effectScope(true)
@@ -522,13 +527,16 @@ export function configureConversation(next: StudySession | null, path?: string, 
   maxStepsReached.value = false
   resetPlans()
   if (forget || target !== endpoint) histories.clear()
+  turnEditor = undefined
+  atlasAccount = account
   studyScope = next
   endpoint = target
-  memory = undefined
+  memory = account === null ? new Map() : undefined
   if (next) {
     memory = histories.get(next) ?? new Map()
     histories.set(next, memory)
   }
+  autoApproveProposals.value = safeRead<boolean>(AUTO_APPROVE_KEY, false) === true
   return true
 }
 
@@ -573,7 +581,7 @@ function attachPersistence(chat: Chat<UIMessage>) {
       planHistory: snap.history,
       asks: asks.value,
     })
-    if (!memory) void saveAttachments(id, chat.messages)
+    if (!memory) void saveAttachments(scoped(id), chat.messages)
     const msgs = chat.messages
     const idx = readIndex()
     const next: SessionMeta[] = idx.some(s => s.id === id)
@@ -1285,7 +1293,7 @@ export function getChatInstance(): Chat<UIMessage> {
   persistence.run(() => attachPersistence(chat))
   chatInstance = chat
   // Expired files go first, so a chat untouched for 30 days opens without them.
-  if (!memory) void pruneOldAttachments().then(() => restoreSessionAttachments(id))
+  if (!memory) void pruneOldAttachments().then(() => chatInstance === chat ? restoreSessionAttachments(id) : undefined)
   return chat
 }
 
@@ -1295,7 +1303,7 @@ export function getChatInstance(): Chat<UIMessage> {
 async function restoreSessionAttachments(id: string): Promise<void> {
   const chat = chatInstance
   if (!chat) return
-  const restored = await restoreAttachments(id, chat.messages)
+  const restored = await restoreAttachments(scoped(id), chat.messages)
   if (!restored || activeSessionId.value !== id || chatInstance !== chat) return
   const byId = new Map(restored.map(m => [m.id, m]))
   chat.messages = chat.messages.map(m => {
@@ -1365,7 +1373,7 @@ export function deleteChatSession(id: string) {
   // Do not flush a deleted chat back into the index during the switch.
   if (deletingCurrent) activeSessionId.value = ''
   deleteSession(id)
-  if (!memory) void deleteAttachments(id)
+  if (!memory) void deleteAttachments(scoped(id))
   const idx = readIndex().filter(s => s.id !== id)
   writeIndex(idx)
   if (deletingCurrent) {
@@ -1399,7 +1407,7 @@ export function clearCurrentSession() {
   resetPlans()
   const id = activeSessionId.value
   if (id) {
-    if (!memory) void deleteAttachments(id)
+    if (!memory) void deleteAttachments(scoped(id))
     writeSession(id, {
       messages: [],
       proposals: {},

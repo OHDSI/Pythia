@@ -5,6 +5,7 @@ import { host, ui } from './ui'
 import App from '../src/App.vue'
 import {
   getChatInstance,
+  configureConversation,
   activeSessionId,
   newChat,
   switchToSession,
@@ -22,7 +23,7 @@ import {
 } from '../src/chat-session'
 import { activePlan } from '../src/plan-state'
 
-const chat = getChatInstance()
+let chat: ReturnType<typeof getChatInstance>
 const text = (text: string) => ({ type: 'text', text })
 const tool = (toolCallId: string) => ({
   type: 'tool-save_cohort',
@@ -47,6 +48,8 @@ const question = {
 }
 let overlay: HTMLDivElement
 beforeEach(() => {
+  configureConversation(null, undefined, true, null)
+  chat = getChatInstance()
   overlay = document.createElement('div')
   overlay.className = 'plugin-overlay-panel'
   document.body.append(overlay)
