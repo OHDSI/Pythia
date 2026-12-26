@@ -1,0 +1,26 @@
+[
+  {
+    "id": 23,
+    "family": "acute-visits",
+    "split": "development",
+    "prompt": "Identify all inpatient visits. Start at admission and end one day after discharge. Merge overlapping episodes without adding a gap.",
+    "sha256": "dabb4c5f0f6f758f43d5dfeafa2d7111aef7467b87ffc8d881776d00af61035f",
+    "reviews": []
+  },
+  {
+    "id": 24,
+    "family": "acute-visits",
+    "split": "development",
+    "prompt": "Identify every emergency room visit from visit start through visit end. Merge overlapping episodes without adding a gap.",
+    "sha256": "18d1695f5082b192bf06d570fc69e2002946652ea7c2c8c8cc3f4a3ece5d8abd",
+    "reviews": []
+  },
+  {
+    "id": 234,
+    "family": "appendicitis",
+    "split": "holdout",
+    "prompt": "Identify appendicitis events associated with an inpatient or emergency visit after 365 days without a prior event. End one day after the event ends and combine episodes within 180 days.",
+    "sha256": "ccdb5a94446a19bfdadabbe0519b38b89e39ef54a46daeb7407dab375ccb5a8d",
+    "reviews": []
+  }
+]
