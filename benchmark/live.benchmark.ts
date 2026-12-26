@@ -1,4 +1,3 @@
-import { createRequire } from 'node:module'
 import { instrument } from './experiment.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import { test, expect } from '../tests/e2e/harness'
@@ -17,7 +16,7 @@ const partition = process.env.BENCH_REVIEWED
 if (partition && mode !== 'blind') throw Error('Reviewed partitions require BENCH_MODE=blind')
 // Resolve the optional clinical protocol only on explicit opt-in. Fail closed
 // if the protocol is unavailable or lacks approved cases.
-const pool = partition ? createRequire(import.meta.url)('./clinical-review.mjs').approved(undefined, partition)
+const pool = partition ? (await import('./clinical-review.mjs')).approved(undefined, partition)
   : mode === 'blind' ? blindCases(BLIND) : mode === 'reuse' ? reusable :
   mode === 'retired' ? retiredCases : []
 if (partition && !pool.length) throw Error('No approved cases in ' + partition)
