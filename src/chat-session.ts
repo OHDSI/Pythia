@@ -3,6 +3,10 @@
 // are stored in localStorage; the user can switch between them via the
 // toolbar picker without losing in-flight history.
 
+import { chatPath, buildAgentRequestBody } from './chat-request'
+import { proposalKind } from './proposal-kind'
+export { chatPath, buildAgentRequestBody, proposalKind }
+export type { AgentPlanPayload, AgentRequestMetadata, AgentRequestBody } from './chat-request'
 import { computed, effectScope, onScopeDispose, ref, watch } from 'vue'
 import { CLIENT_SIDE_TOOLS } from './proposal-tools'
 import { Chat } from '@ai-sdk/vue'
@@ -11,9 +15,9 @@ import {
   lastAssistantMessageIsCompleteWithToolCalls,
   type UIMessage,
 } from 'ai'
-import { getShellContext, type ShellContext, type ArtifactKind, type RouteContext } from './shell-bridge'
+import { getShellContext, type ShellContext, type RouteContext } from './shell-bridge'
 import type { MessageBus } from './main'
-import type { AskState, Plan, PlanStepStatus, ProposalState } from './types'
+import type { AskState, Plan, ProposalState } from './types'
 import {
   activePlan,
   applyGatedPlan,
@@ -235,100 +239,16 @@ export function dismissLastNavigation(): void {
   lastNavigation.value = null
 }
 
-const DEFAULT_ENDPOINT = '/WebAPI/trex/pythia/chat'
-let endpoint = DEFAULT_ENDPOINT
+let endpoint = chatPath()
 let studyScope: StudySession | null = null
 const histories = new Map<StudySession, Map<string, string>>()
 let memory: Map<string, string> | undefined
-
-export function chatPath(path?: string): string {
-  if (path === undefined) return DEFAULT_ENDPOINT
-  // No absolute URLs, scheme-relative URLs, encoded separators or dot segments.
-  if (!/^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+$/.test(path)) throw Error('Invalid chat endpoint')
-  return path
-}
 
 const INDEX_KEY = 'cohort-agent-plugin.sessions.v1.index'
 const ACTIVE_KEY = 'cohort-agent-plugin.sessions.v1.active'
 const SESSION_KEY = (id: string) => `cohort-agent-plugin.session.v1.${id}`
 
 export { CLIENT_SIDE_TOOLS }
-
-// Discriminates the `AgentProposal.kind` a client-side tool call would
-// produce, WITHOUT doing the full CIRCE translation — that logic is
-// single-homed in ATLAS's `translateCapability`
-// (src/plugins/host/capabilities/translate.ts). This is used only by the
-// plan gate-skip check in `onToolCall`, which needs the kind synchronously,
-// before the (async) `capability.apply` round-trip to ATLAS happens. Must be
-// kept in lockstep with `translateCapability`'s kind mapping — see the
-// fidelity test in chat-session.spec.ts.
-export function proposalKind(name: string, args: Record<string, unknown>): string | null {
-  switch (name) {
-    case 'add_criterion':
-      return args.group ? 'addInclusionRule' : 'addEntryEvent'
-    case 'add_criteria':
-    case 'add_inclusion_rule':
-      return 'addInclusionRule'
-    case 'set_entry_event':
-      return 'addEntryEvent'
-    case 'set_observation_window':
-      return 'setObservationPeriod'
-    case 'add_exit_criterion':
-      return 'setExitCriteria'
-    case 'set_censor_event':
-      return 'addCensoringCriterion'
-    case 'navigate_to':
-      return 'navigate'
-    case 'save_cohort':
-      return 'saveCohort'
-    case 'create_concept_set':
-      return 'addConceptSet'
-    case 'create_standalone_concept_set':
-      return 'createStandaloneConceptSet'
-    case 'create_feature_analysis':
-      return 'createFeatureAnalysis'
-    case 'create_characterization':
-      return 'createCharacterization'
-    case 'create_pathway':
-      return 'createPathway'
-    case 'create_incidence_rate':
-      return 'createIncidenceRate'
-    case 'add_demographic_criterion':
-    case 'add_qualifying_criterion':
-      // Both land as a rule/group on the cohort, not an entry event.
-      return name === 'add_qualifying_criterion' ? 'addQualifyingCriterion' : 'addInclusionRule'
-    case 'set_event_limits':
-      return 'setEventLimits'
-    case 'set_censor_window':
-      return 'setCensorWindow'
-    case 'set_era_collapse':
-      return 'setEraCollapse'
-    case 'use_concept_set':
-      return 'useConceptSet'
-    case 'remove_inclusion_rule':
-      return 'removeInclusionRule'
-    case 'remove_entry_event':
-      return 'removeEntryEvent'
-    case 'set_cohort_expression':
-      return 'setCohortExpression'
-    case 'edit_cohort_expression':
-      return 'patchCohortExpression'
-    case 'update_concept_set':
-      return 'updateConceptSet'
-    case 'update_feature_analysis':
-      return 'updateFeatureAnalysis'
-    case 'update_characterization':
-      return 'updateCharacterization'
-    case 'update_pathway':
-      return 'updatePathway'
-    case 'update_incidence_rate':
-      return 'updateIncidenceRate'
-    case 'generate_analysis':
-      return 'generateAnalysis'
-    default:
-      return null
-  }
-}
 
 export const sessionToken = ref<string | null>(null)
 export const sessionSourceKey = ref<string | null>(null)
@@ -972,95 +892,6 @@ export function collectPlanTemplateCallIds(messages: readonly unknown[]): string
     }
   }
   return ids
-}
-
-// Backend context/artifact `kind` enum is snake_case (get_artifact /
-// review_artifact schemas); the frontend's ArtifactKind is camelCase. Only
-// the 3 multi-word kinds actually differ — the rest are identity mappings,
-// listed explicitly so a typo here fails loudly instead of falling through.
-const ARTIFACT_KIND_TO_BACKEND: Record<ArtifactKind, string> = {
-  cohort: 'cohort',
-  conceptSet: 'concept_set',
-  featureAnalysis: 'feature_analysis',
-  characterization: 'characterization',
-  pathway: 'pathway',
-  incidenceRate: 'incidence_rate',
-}
-
-export interface AgentPlanPayload {
-  document?: string
-  steps: Array<{ id: string; label: string; status: PlanStepStatus; required: boolean }>
-}
-
-export interface AgentRequestMetadata {
-  sourceKey: string | null
-  context: {
-    route: string
-    artifact: { kind: string; id: number | string; name: string } | null
-    params: Record<string, string | number>
-  } | null
-  plan: AgentPlanPayload | null
-  clientTools?: { version: 1; tools: BrowserToolDescriptor[] }
-}
-
-export interface AgentRequestBody {
-  metadata?: AgentRequestMetadata
-}
-
-// Shapes the request body the trex agents plugin runtime expects
-// (`metadata: {sourceKey, context: {route, artifact, params}, plan}`) from the
-// client-side refs that already exist for other purposes (routeContext
-// drives navigate_to undo; activePlan drives the plan card). Exported and
-// pure so it's testable without constructing a Chat instance.
-//
-// When sourceKey, routeContext, AND plan are all null/undefined, omit the
-// `metadata` key entirely rather than sending it with every field null —
-// the prompt's "## Request context format" documents the absence of
-// <context> as meaning "no artifact/plan", so an empty-but-present metadata
-// object would be a different signal than simply not sending one.
-export function buildAgentRequestBody(
-  sourceKey: string | null,
-  routeContext: RouteContext | null,
-  plan: Plan | null,
-  clientTools: BrowserToolDescriptor[] = [],
-): AgentRequestBody {
-  if (sourceKey == null && routeContext == null && plan == null && clientTools.length === 0) {
-    return {}
-  }
-  return {
-    metadata: {
-      sourceKey,
-      context: routeContext
-        ? {
-            route: routeContext.routeName,
-            artifact: routeContext.artifact
-              ? {
-                  kind: ARTIFACT_KIND_TO_BACKEND[routeContext.artifact.kind],
-                  id: routeContext.artifact.id,
-                  name: routeContext.artifact.name,
-                }
-              : null,
-            // Route params name what an artifact summary cannot, e.g. the
-            // person and source of an open patient profile.
-            params: routeContext.routeParams ?? {},
-          }
-        : null,
-      plan: plan
-        ? {
-            document: plan.document,
-            steps: plan.steps.map(s => ({
-              id: s.id,
-              label: s.label,
-              status: s.status,
-              required: s.required ?? false,
-            })),
-          }
-        : null,
-      ...(clientTools.length > 0
-        ? { clientTools: { version: 1 as const, tools: clientTools } }
-        : {}),
-    },
-  }
 }
 
 export function getChatInstance(): Chat<UIMessage> {
