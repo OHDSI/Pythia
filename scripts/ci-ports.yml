@@ -1,5 +1,10 @@
-# Runner services may occupy 80 or 443. Let Docker reserve a free TLS port.
+# The login POST must come from the exact TLS origin allowed by WebAPI.
 services:
+  atlas3-webapi:
+    environment:
+      SECURITY_CORS_ALLOWED_ORIGINS: "http://localhost,https://localhost,https://localhost:${PYTHIA_TLS_PORT:?}"
   atlas3-frontend:
+    environment:
+      WEBAPI_URL: "https://localhost:${PYTHIA_TLS_PORT:?}/WebAPI"
     ports: !override
-      - "127.0.0.1::443"
+      - "127.0.0.1:${PYTHIA_TLS_PORT:?}:443"
