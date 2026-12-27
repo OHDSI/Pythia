@@ -26,3 +26,23 @@ that replaces caller identity headers. Set BAO_HEADLESS_UPSTREAM_BASE on
 WebAPI to the internal Trex origin plus /plugins/ohdsi/pythia-headless.
 Probe the public /WebAPI/trex/pythia/headless mount before configuring a client.
 The original Pythia plugin and browser chat remain separate.
+
+## Local CLI (Node 24)
+
+Run `npm ci` in mcp. Export PYTHIA_URL pointing to the restricted mount
+and PYTHIA_TOKEN with a short-lived WebAPI user token in the launching
+environment. For Claude Code use a private launcher that injects both
+variables from your OS keychain and execs the following command.
+
+    node /absolute/path/to/mcp/src/cli.mjs
+
+Register that launcher with `claude mcp add --transport stdio pythia -- /absolute/path/to/launcher`.
+Do not store credentials in the project configuration or include them in
+tool inputs. Remove the integration with `claude mcp remove pythia`.
+
+Use pythia_ask with a message and unique requestId. Poll pythia_result
+with operationId after retryAfterMs if the status is running. Continue using
+pythia_follow_up with conversationId and a fresh requestId. pythia_cancel
+requests cancellation. Only terminal status confirms the outcome.
+Handles are private to this process and expire after 30 minutes of inactivity.
+The pilot covers public reference material only. Keep patient data out of prompts.

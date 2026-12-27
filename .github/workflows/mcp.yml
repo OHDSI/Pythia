@@ -1,0 +1,23 @@
+name: MCP contract
+on:
+  pull_request:
+    paths: ['mcp/**', 'agent/plugin/**', '.github/workflows/mcp.yml']
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mcp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: |
+          dest=$(mktemp -d)
+          npm install --prefix "$dest" --ignore-scripts "./$(npm pack --silent)"
+          PACKED_CLI="$dest/node_modules/pythia-mcp/src/cli.mjs" node test/cli.test.mjs

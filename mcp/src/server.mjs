@@ -1,0 +1,73 @@
+import { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
+const id = z.string().uuid();
+const turn = {
+  message: z.string().trim().min(1).max(8192),
+  requestId: z.string().min(1).max(128),
+};
+const output = z.strictObject({
+  schemaVersion: z.literal(1),
+  operationId: id,
+  conversationId: id,
+  status: z.enum(["running", "completed", "cancelled", "failed"]),
+  code: z.string().optional(),
+  answer: z.string().optional(),
+  retryAfterMs: z.number().optional(),
+});
+const definitions = {
+  pythia_ask: [
+    "Ask Pythia an OHDSI reference question. Use a new requestId per turn. Never send patient data.",
+    turn,
+  ],
+  pythia_follow_up: [
+    "Continue a Pythia conversation with a fresh requestId.",
+    { ...turn, conversationId: id },
+  ],
+  pythia_result: [
+    "Read a pending or completed answer without repeating the request.",
+    { operationId: id },
+  ],
+  pythia_cancel: [
+    "Request cancellation. Poll until a terminal result.",
+    { operationId: id },
+  ],
+};
+export function server(backend, state) {
+  const mcp = new McpServer(
+    { name: "pythia", version: "0.1.0-beta.1" },
+    { capabilities: { tools: {} } },
+  );
+  for (const [name, [description, shape]] of Object.entries(definitions)) {
+    mcp.registerTool(
+      name,
+      { description, inputSchema: z.strictObject(shape), outputSchema: output },
+      async (input) => {
+        try {
+          if (input.message && Buffer.byteLength(input.message) > 8192)
+            throw Error("too_large");
+          const result = await state.invoke(backend, name, input);
+          return {
+            structuredContent: result,
+            content: [{ type: "text", text: JSON.stringify(result) }],
+            isError: result.status === "failed",
+          };
+        } catch (e) {
+          const code = [
+            "too_large",
+            "unknown_operation",
+            "unsupported_profile",
+            "unknown_conversation",
+            "busy",
+            "capacity",
+            "request_conflict",
+            "denied",
+          ].includes(e.message)
+            ? e.message
+            : "upstream";
+          return { isError: true, content: [{ type: "text", text: code }] };
+        }
+      },
+    );
+  }
+  return mcp;
+}
