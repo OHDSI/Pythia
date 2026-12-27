@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { blindCases, reusable, retiredCases, retrieval, blocked } from './tasks.mjs'
 
 test('retired definitions are negative controls, never ordinary retrieval targets', () => {
-  assert.equal(reusable.length, 1081)
+  assert.equal(reusable.length, 1080)
   assert.equal(retiredCases.length, 23)
   const rows = blindCases([])
   assert.equal(new Set(rows.map(r => r.id)).size, 120)

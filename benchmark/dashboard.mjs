@@ -1,3 +1,4 @@
+import { statistics, releaseComparison } from './statistics.mjs'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { summarize } from './experiment.mjs'
@@ -37,22 +38,36 @@ function strata(rows) {
   })
 }
 
+export const identify = r => JSON.stringify([r.pin, r.sourceKey, r.mode, r.model, r.id, r.repetition, r.origin, r.taskHash])
+
 export function regressions(previous, current) {
-  const identify = r => JSON.stringify([r.pin, r.sourceKey, r.mode, r.model, r.id, r.repetition, r.origin])
   const passed = new Set(previous.filter(r => r.outcome === 'passed').map(identify))
   return current.filter(r => passed.has(identify(r)) && r.outcome !== 'passed')
 }
 
-export function report(rows, mutations, previous = {}) {
+export function report(rows, mutations, previous = {}, baseline) {
   const summary = summarize(rows)
   const history = [...(previous.history ?? []), ...summary].slice(-100)
-  const drops = regressions(previous.rows ?? [], rows)
+  const last = new Map((previous.latest ?? previous.rows ?? []).map(r => [identify(r), r]))
+  const matched = rows.filter(r => last.has(identify(r))).length
+  const release = baseline ? releaseComparison(rows, baseline, identify) : null
+  const groups = release?.groups ?? statistics(rows, last, identify)
+  const quantiles = d => d.n ? [d.n,d.p50,d.p95].join(' / ') : '—'
+  const drops = regressions([...last.values()], rows)
+  for (const row of rows) last.set(identify(row), row)
+  const latest = [...last.values()]
   const text = [
     '# Pythia phenotype benchmark',
     `Library ${pin.slice(0, 12)} · ${cases.length} definitions · ${new Set(cases.flatMap(c => c.domains)).size} entry domains`,
     '## Structural detection',
     table(['Change', 'Detected', 'Tested', 'Rate'], Object.entries(mutations).map(([k, v]) =>
       [k, v.tested - v.missed.length, v.tested, pct(1 - v.missed.length / v.tested)])),
+    release ? '## Fixed release comparison' : '## Rolling comparison',
+    release ? `Missing attempts ${release.missing}, extra ${release.extra}, complete ${release.complete}.` : '',
+    table(['Model','Mode','Source','Results','Pairs','Cases','Pass Δ','95% interval','Seconds n / p50 / p95','USD n / p50 / p95'],
+      groups.map(g => [...g.name, JSON.stringify(g.outcomes), g.paired, g.definitions, pct(g.delta),
+        g.interval?.map(pct).join(' to '), quantiles(g.seconds), quantiles(g.usd)])),
+    'Pass changes average paired conclusive attempts within each definition. Bootstrap intervals resample definitions and are exploratory. The rolling regression check below remains independent.',
     '## Model history',
     history.length ? table(['Run', 'Revision', 'Source', 'Mode', 'Model', 'Pass', 'Inconclusive', 'Stable', 'Est. USD'],
       history.map(r => [r.run, r.commit.slice(0, 10), r.sourceKey, r.mode, r.model, r.passed + '/' + r.n,
@@ -63,10 +78,11 @@ export function report(rows, mutations, previous = {}) {
       'Deterministic checks only.',
     'J denotes Jaccard agreement. A dash indicates unavailable evidence. Metric averages use observed values. The pass rate includes inconclusive attempts in the denominator.',
     '## Regressions on matching cases',
+    `${matched} of ${rows.length} attempts matched a previous result.`,
     drops.length ? table(['Model', 'Mode', 'Case', 'Result'], drops.map(r =>
-      [r.model, r.mode, r.id, r.inconclusive ?? r.outcome])) : 'No observed pass-to-failure transitions.',
+      [r.model, r.mode, r.id, r.inconclusive ?? r.outcome])) : matched ? 'No observed pass-to-failure transitions.' : 'No comparable baseline.',
   ].join('\n\n')
-  return { history, rows, mutations, text, regressions: drops.length }
+  return { release, groups, latest, matched, history, rows, mutations, text, regressions: drops.length }
 }
 
 if (import.meta.main) {
@@ -77,12 +93,13 @@ if (import.meta.main) {
   const mutationFile = join(dir, 'mutations.json')
   if (process.env.REQUIRE_LIVE_RESULTS === 'yes' && !rows.length) throw Error('No model results received')
   const data = report(rows, existsSync(mutationFile) ? read(mutationFile) : {},
-    process.argv[3] ? read(process.argv[3]) : undefined)
+    process.argv[3] ? read(process.argv[3]) : undefined,
+    process.env.RELEASE_SCORECARD ? read(process.env.RELEASE_SCORECARD) : undefined)
   const out = join(dir, 'dashboard')
   mkdirSync(out, { recursive: true })
   writeFileSync(join(out, 'scorecard.json'), JSON.stringify(data))
   writeFileSync(join(out, 'scorecard.md'), data.text + '\n')
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, data.text + '\n')
   console.log(data.text)
-  if (data.regressions || (process.env.BENCH_MODE && !rows.length)) process.exitCode = 1
+  if (data.release?.complete === false || data.regressions || (process.env.BENCH_MODE && !rows.length)) process.exitCode = 1
 }

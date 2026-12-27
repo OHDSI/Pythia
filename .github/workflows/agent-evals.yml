@@ -22,7 +22,9 @@ jobs:
             echo "available=true" >> "$GITHUB_OUTPUT"
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "Skipped live evaluations because Bedrock credentials are unavailable." >> "$GITHUB_STEP_SUMMARY"
+            echo "## Not evaluated — missing Bedrock credentials" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Live evaluation unavailable. Neither suite ran."
+            exit 1
           fi
 
   evals:
@@ -55,7 +57,7 @@ jobs:
         run: npm ci && npm run e2e:assets
 
       - name: Boot the stack
-        run: sh scripts/start-stack.sh
+        run: . scripts/start-ci.sh
 
       - name: Wait for WebAPI
         run: |
@@ -133,7 +135,7 @@ jobs:
         run: npm ci && npm run e2e:assets
 
       - name: Boot the stack
-        run: sh scripts/start-stack.sh
+        run: . scripts/start-ci.sh
 
       - name: Wait for WebAPI
         run: |

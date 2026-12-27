@@ -1,7 +1,8 @@
+import { superseded, holdout } from './clinical-review.mjs'
 import { cases, sample } from './library.mjs'
 
 const retired = row => ['Withdrawn', 'Deprecated'].includes(row.status)
-export const reusable = cases.filter(row => !retired(row))
+export const reusable = cases.filter(row => !retired(row) && !superseded.has(row.id))
 export const retiredCases = cases.filter(retired)
 
 // These prompts are candidate requirements, not clinician-reviewed gold labels.
@@ -9,12 +10,12 @@ export function blindCases(authored) {
   const seen = new Set()
   const fixed = authored.map(ref => {
     const row = reusable.find(c => c.id === ref.id)
-    if (!row) throw Error('Ineligible curated reference ' + ref.id)
+    if (!row || holdout.has(row.id)) throw Error('Ineligible curated reference ' + ref.id)
     return { ...row, prompt: ref.ask, origin: 'authored', thresholds: ref }
   })
   const pool = reusable.filter(row => {
     const text = row.description.trim().replace(/\s+/g, ' ')
-    if (fixed.some(c => c.id === row.id) || text.length < 76 || text.length > 1500 ||
+    if (holdout.has(row.id) || fixed.some(c => c.id === row.id) || text.length < 76 || text.length > 1500 ||
       /\d{5}|#|https?:|concept.?id|cohort.?id|phenotype library|\[W\]|<[^>]+>/i.test(text) ||
       seen.has(text.toLowerCase())) return false
     seen.add(text.toLowerCase())
