@@ -81,3 +81,29 @@ for calls to WebAPI. Restrict ingress and apply gateway limits. Keep
 credentials, request bodies and session identifiers out of access logs.
 For shared deployments, require an expiring shared operation store with
 atomic reservation before scaling out. The pilot uses process-local state.
+
+## Optional draft profile
+
+Use the ATLAS3 revision in the MCP contract workflow. In ATLAS3 run
+`npm ci --ignore-scripts` and `node scripts/build-cohort-draft.mjs`.
+Set ATLAS_DRAFT to the absolute path of dist/cohort-draft/draft.mjs.
+Treat this input like executable code and use only a reviewed build.
+
+From mcp run `node profile.mjs /tmp/new-headless "$ATLAS_DRAFT"`.
+Deploy the resulting directory in place of the read-only profile and set
+PYTHIA_DRAFTS=1 for the CLI or drafts=true in the HTTP config. The client
+checks for an exact match between requested and installed tool inventories.
+For rollback switch both sides to the read-only profile.
+
+A successful draft turn returns a revision. Call pythia_export_draft with
+conversationId and that revision. The returned expression is an unsaved
+CIRCE draft, checked against the ATLAS schema only. It has not been validated
+against a vocabulary or executed. The three supported changes are entry
+event, observation window and inclusion rule. Submit one ordered batch per
+turn. Follow-up turns start from the last successful draft. Trex can retain
+tool outputs and metadata after the local conversation expires.
+
+Run `npm test` with ATLAS_DRAFT set to compare the engine to the captured
+synthetic Trex stream. After `python3 benchmark/prepare.py` at the repo root,
+run `node test/phenotype-matrix.mjs` from mcp to check the observation
+window change and input immutability against the full pinned library.

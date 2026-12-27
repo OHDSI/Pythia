@@ -129,7 +129,12 @@ export function hosted(config, { request = fetch, keys } = {}) {
         auth.token_type?.toLowerCase() !== "bearer"
       )
         return unauthorized();
-      const backend = new Backend(base, auth.access_token, request);
+      const backend = new Backend(
+        base,
+        auth.access_token,
+        request,
+        config.drafts === true,
+      );
       const handler = createMcpHandler(() => server(backend, user.state));
       const response = await handler.fetch(req);
       response.headers.set("Cache-Control", "no-store");

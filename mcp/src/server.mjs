@@ -7,6 +7,7 @@ const turn = {
 };
 const output = z.strictObject({
   schemaVersion: z.literal(1),
+  revision: z.number().optional(),
   operationId: id,
   conversationId: id,
   status: z.enum(["running", "completed", "cancelled", "failed"]),
@@ -69,5 +70,50 @@ export function server(backend, state) {
       },
     );
   }
+  if (backend.drafts)
+    mcp.registerTool(
+      "pythia_export_draft",
+      {
+        description:
+          "Export a specific unsaved CIRCE draft revision for review.",
+        inputSchema: z.strictObject({
+          conversationId: id,
+          revision: z.number().int().positive(),
+        }),
+        outputSchema: z.object({
+          expression: z.record(z.string(), z.unknown()),
+          revision: z.number(),
+          persisted: z.literal(false),
+          changes: z.array(z.string()),
+          validation: z.string(),
+        }),
+      },
+      async (input) => {
+        try {
+          const result = await state.invoke(
+            backend,
+            "pythia_export_draft",
+            input,
+          );
+          return {
+            structuredContent: result,
+            content: [{ type: "text", text: JSON.stringify(result) }],
+          };
+        } catch (e) {
+          return {
+            isError: true,
+            content: [
+              {
+                type: "text",
+                text:
+                  e.message === "stale_revision"
+                    ? "stale_revision"
+                    : "unavailable",
+              },
+            ],
+          };
+        }
+      },
+    );
   return mcp;
 }

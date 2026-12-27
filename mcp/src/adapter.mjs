@@ -5,7 +5,8 @@ const fail = (code) => {
   throw new Error(code);
 };
 export class Backend {
-  constructor(url, token, request = fetch) {
+  constructor(url, token, request = fetch, drafts = false) {
+    this.drafts = drafts;
     const base = new URL(url);
     if (
       (base.protocol !== "https:" &&
@@ -44,22 +45,23 @@ export class Backend {
   async check() {
     const info = await (await this.call("info")).json();
     const list = info.tools?.static;
+    const allowed = this.drafts ? [...tools, "draft_cohort"] : tools;
     if (
       info.agent?.name !== "pythia-headless" ||
       info.capabilities?.ownerBoundSessions !== true ||
       !Array.isArray(list) ||
-      list.length !== tools.length ||
-      tools.some(
+      list.length !== allowed.length ||
+      allowed.some(
         (name) =>
           !list.some((t) => t.name === name && t.hasExecute && !t.clientOnly),
       )
     )
       fail("unsupported_profile");
   }
-  async start(id, message) {
+  async start(id, message, draft) {
     const response = await this.call(
       id ? "session/" + encodeURIComponent(id) : "session",
-      { message },
+      { message, ...(draft ? { metadata: { draft } } : {}) },
     );
     const data = await response.json();
     if (!data.deliveryId || !(id || data.sessionId)) fail("indeterminate");
@@ -103,6 +105,29 @@ export class Backend {
             data.kind === "text"
           )
             op.parts.set(data.partId, data.value);
+          if (
+            type === "call.requested" &&
+            data.capability?.name === "draft_cohort"
+          ) {
+            if (!this.drafts || op.draftCall) fail("unsupported_action");
+            op.draftCall = data.callId;
+          }
+          if (
+            type === "call.settled" &&
+            op.draftCall &&
+            data.callId === op.draftCall &&
+            data.outcome === "completed"
+          ) {
+            const draft = data.output;
+            if (
+              !draft?.expression ||
+              draft.persisted !== false ||
+              draft.revision !== op.baseRevision + 1 ||
+              Buffer.byteLength(JSON.stringify(draft)) > 30000
+            )
+              fail("unsupported_action");
+            op.draft = draft;
+          }
           if (type === "turn.settled") {
             if (data.outcome !== "completed")
               return {
@@ -158,6 +183,14 @@ export class Conversations {
       }
       return this.view(op);
     }
+    if (method === "pythia_export_draft") {
+      const s = this.sessions.get(args.conversationId);
+      if (!backend.drafts || !s?.draft || s.closed)
+        fail("unknown_conversation");
+      if (s.active) fail("busy");
+      if (args.revision !== s.draft.revision) fail("stale_revision");
+      return structuredClone(s.draft);
+    }
     const key = args.requestId;
     const signature = JSON.stringify([
       method,
@@ -183,6 +216,7 @@ export class Conversations {
       conversationId,
       operationId,
       status: "running",
+      baseRevision: s.draft?.revision ?? 0,
       cursor: 0,
       parts: new Map(),
     };
@@ -204,9 +238,10 @@ export class Conversations {
     }
     return this.view(op);
   }
-  view({ operationId, conversationId, status, answer, code }) {
+  view({ operationId, conversationId, status, answer, code, revision }) {
     return {
       schemaVersion: 1,
+      ...(revision ? { revision } : {}),
       operationId,
       conversationId,
       status,
@@ -218,12 +253,16 @@ export class Conversations {
   async run(backend, s, op, message) {
     const deadline = Date.now() + this.timeout;
     try {
-      Object.assign(op, await backend.start(s.id, message));
+      Object.assign(op, await backend.start(s.id, message, s.draft));
       s.id = op.session;
       if (op.stop) await backend.cancel(s.id);
       while (Date.now() < deadline) {
         const result = await backend.read(op);
         if (result) {
+          if (result.status === "completed" && op.draft) {
+            s.draft = op.draft;
+            op.revision = s.draft.revision;
+          }
           Object.assign(op, result);
           return;
         }
