@@ -213,6 +213,7 @@ services:
       # Check a WebAPI permission (trex:pythia) and tell trex which WebAPI user
       # is calling, instead of forwarding everyone as trex's service role.
       TREX_WEBAPI_AUTH: "true"
+      TREX_PYTHIA_VERIFY_ACTOR: "${TREX_PYTHIA_VERIFY_ACTOR:-false}"
       # trex's metadata database: attached by the plugin, which also reads
       # trex's service key from it.
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-mypass}@postgres:5432/testdb
