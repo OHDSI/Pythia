@@ -8,8 +8,12 @@ on:
         type: choice
         options: [blind, reuse, retired]
         default: blind
+      suite:
+        type: choice
+        options: [sample, core, extended]
+        default: sample
       size:
-        description: Number of cases or all
+        description: Number of cases or all (sample suite only)
         default: '2'
       repeats:
         type: choice
@@ -70,6 +74,7 @@ jobs:
       BENCH_MAX_REQUESTS: ${{ vars.PHENOTYPE_MAX_REQUESTS }}
       BENCH_RUN: ${{ github.run_id }}
       BENCH_MODE: ${{ matrix.mode }}
+      BENCH_SUITE: ${{ github.event_name == 'schedule' && 'scheduled' || inputs.suite }}
       SAMPLE_SIZE: ${{ needs.plan.outputs.size }}
       SEED: ${{ needs.plan.outputs.seed }}
       BENCH_LIVE: 'yes'

@@ -37,8 +37,9 @@ function strata(rows) {
   })
 }
 
+export const identify = r => JSON.stringify([r.pin, r.sourceKey, r.mode, r.model, r.id, r.repetition, r.origin, r.taskHash])
+
 export function regressions(previous, current) {
-  const identify = r => JSON.stringify([r.pin, r.sourceKey, r.mode, r.model, r.id, r.repetition, r.origin])
   const passed = new Set(previous.filter(r => r.outcome === 'passed').map(identify))
   return current.filter(r => passed.has(identify(r)) && r.outcome !== 'passed')
 }
@@ -46,7 +47,11 @@ export function regressions(previous, current) {
 export function report(rows, mutations, previous = {}) {
   const summary = summarize(rows)
   const history = [...(previous.history ?? []), ...summary].slice(-100)
-  const drops = regressions(previous.rows ?? [], rows)
+  const last = new Map((previous.latest ?? previous.rows ?? []).map(r => [identify(r), r]))
+  const matched = rows.filter(r => last.has(identify(r))).length
+  const drops = regressions([...last.values()], rows)
+  for (const row of rows) last.set(identify(row), row)
+  const latest = [...last.values()]
   const text = [
     '# Pythia phenotype benchmark',
     `Library ${pin.slice(0, 12)} · ${cases.length} definitions · ${new Set(cases.flatMap(c => c.domains)).size} entry domains`,
@@ -63,10 +68,11 @@ export function report(rows, mutations, previous = {}) {
       'Deterministic checks only.',
     'J denotes Jaccard agreement. A dash indicates unavailable evidence. Metric averages use observed values. The pass rate includes inconclusive attempts in the denominator.',
     '## Regressions on matching cases',
+    `${matched} of ${rows.length} attempts matched a previous result.`,
     drops.length ? table(['Model', 'Mode', 'Case', 'Result'], drops.map(r =>
-      [r.model, r.mode, r.id, r.inconclusive ?? r.outcome])) : 'No observed pass-to-failure transitions.',
+      [r.model, r.mode, r.id, r.inconclusive ?? r.outcome])) : matched ? 'No observed pass-to-failure transitions.' : 'No comparable baseline.',
   ].join('\n\n')
-  return { history, rows, mutations, text, regressions: drops.length }
+  return { latest, matched, history, rows, mutations, text, regressions: drops.length }
 }
 
 if (import.meta.main) {

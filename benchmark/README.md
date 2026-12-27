@@ -125,3 +125,12 @@ branch scorecard, retains up to 100 summary rows and fails on newly regressed
 matched cases. Missing live results must never be interpreted as a model pass.
 Only aggregate metrics are uploaded by the live workflow. The local test
 output can contain detailed traces and should stay on a disposable demo.
+
+## Comparable runs
+
+BENCH_SUITE=core selects up to 30 fixed cases per mode. Extended
+(`BENCH_SUITE=extended`) selects up to 150 including the core. These ignore
+SAMPLE_SIZE and remain subject to the request cap. Scheduled runs keep one
+fixed anchor per mode and rotate the remaining slots. The scorecard retains
+the latest result per task across gaps and reports matched attempt counts.
+The first run after the task fingerprint change starts a fresh baseline.
