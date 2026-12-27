@@ -46,3 +46,38 @@ pythia_follow_up with conversationId and a fresh requestId. pythia_cancel
 requests cancellation. Only terminal status confirms the outcome.
 Handles are private to this process and expire after 30 minutes of inactivity.
 The pilot covers public reference material only. Keep patient data out of prompts.
+
+## Optional HTTP pilot
+
+Off by default. Run `PYTHIA_HTTP_CONFIG=/run/secrets/mcp.json node src/host.mjs`
+behind a TLS gateway on the same host. Expose only the resource path and
+its protected-resource discovery path. Use one process, one replica.
+A restart expires all conversations. Do not enable in production until
+two-user deployment tests, delegated access and retention have been reviewed.
+
+Mount a private JSON file with these fields. The issuer must support client
+registration or pre-registration, authorization code with PKCE, short-lived
+signed access tokens for this resource, and subject-preserving OAuth token
+exchange for the separate WebAPI audience.
+
+```json
+{
+  "resource":"https://assistant.example/pythia/mcp",
+  "issuer":"https://auth.example",
+  "jwks":"https://auth.example/keys",
+  "exchange":"https://auth.example/token",
+  "audience":"https://webapi.example",
+  "base":"https://webapi.example/WebAPI/trex/pythia/headless",
+  "clientId":"pythia-delegation",
+  "clientSecret":"REPLACE_FROM_SECRET_MANAGER",
+  "origins":[],
+  "port":8181
+}
+```
+
+Use issuer-unique subjects and grant only pythia:read. Restrict the
+exchange client to delegated user tokens. Never use a service identity
+for calls to WebAPI. Restrict ingress and apply gateway limits. Keep
+credentials, request bodies and session identifiers out of access logs.
+For shared deployments, require an expiring shared operation store with
+atomic reservation before scaling out. The pilot uses process-local state.
