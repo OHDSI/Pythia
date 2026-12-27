@@ -1,0 +1,5 @@
+# Runner services may occupy 80 or 443. Let Docker reserve a free TLS port.
+services:
+  atlas3-frontend:
+    ports: !override
+      - "127.0.0.1::443"
