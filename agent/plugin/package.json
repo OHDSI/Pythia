@@ -33,6 +33,7 @@
         "dir": "agent",
         "env": {
           "BAO_AGENT_WEBAPI_URL": "${BAO_AGENT_WEBAPI_URL:-http://localhost:8080/WebAPI}",
+          "TREX_PYTHIA_VERIFY_ACTOR": "${TREX_PYTHIA_VERIFY_ACTOR:-false}",
           "PYTHIA_BLOCK_PATIENT_DATA": "${PYTHIA_BLOCK_PATIENT_DATA:-false}"
         }
       }

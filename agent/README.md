@@ -303,3 +303,19 @@ dispatch: boots the compose stack, runs `agent/scripts/run-evals.sh`
 (strict + JUnit), and uploads `.eve/` artifacts. It requires the
 `AWS_BEARER_TOKEN_BEDROCK` Actions secret and skips with a notice when the
 secret is absent.
+
+### WebAPI identity pilot
+
+Enable `TREX_PYTHIA_VERIFY_ACTOR=true` on a WebAPI-hosted deployment with
+a trex build supporting this flag. The gateway checks the relayed bearer at
+the configured WebAPI against the login vouched for by the servlet. The trex
+user ID is a shadow account ID and can differ from the WebAPI login.
+
+The cohort search and generation summary tools require a runtime user and
+bearer in this mode, including the reviewer's summary tool. Client metadata
+cannot supply either. Test two users with disjoint cohorts, then a denied
+read and a logged-out session. Leave the flag off for service-only callers
+or deployments without the WebAPI vouch. Patient-data controls are unchanged.
+
+Run the packaged tool test from this directory with
+`deno test --allow-env --import-map=scripts/import-map.deno.json test/delegated-tools.test.mjs`.
