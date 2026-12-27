@@ -1,7 +1,7 @@
 name: Phenotype benchmark
 on:
   pull_request:
-    branches: [main, develop, 'eval/**']
+    branches: [main, develop, 'eval/**', 'mcp/drafts']
   schedule:
     - cron: '27 2 * * *'
   workflow_dispatch:
@@ -63,5 +63,8 @@ jobs:
         with:
           name: persistence-${{ matrix.shard }}
           path: benchmark/runs/browser.xml
+      - name: Compare saved browser drafts with MCP fixtures
+        if: matrix.shard == 1
+        run: npx playwright test -c benchmark/playwright.config.ts parity
       - if: always()
         run: docker compose down -v

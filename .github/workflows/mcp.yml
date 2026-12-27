@@ -1,0 +1,33 @@
+name: MCP contract
+on:
+  pull_request:
+    paths: ['benchmark/parity*', 'mcp/**', 'agent/plugin/**', '.github/workflows/mcp.yml']
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mcp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - uses: actions/checkout@v4
+        with:
+          repository: OHDSI/Atlas3
+          ref: 9180525c70e83a3614a50493b912acf467075b3b
+          path: atlas-draft
+          persist-credentials: false
+      - run: npm ci --ignore-scripts && node scripts/build-cohort-draft.mjs
+        working-directory: atlas-draft
+      - run: npm test
+        env:
+          ATLAS_DRAFT: ${{ github.workspace }}/atlas-draft/dist/cohort-draft/draft.mjs
+      - run: |
+          dest=$(mktemp -d)
+          npm install --prefix "$dest" --ignore-scripts "./$(npm pack --silent)"
+          PACKED_CLI="$dest/node_modules/pythia-mcp/src/cli.mjs" node test/cli.test.mjs

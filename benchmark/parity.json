@@ -1,0 +1,234 @@
+{
+  "entry": {
+    "ConceptSets": [
+      {
+        "id": 1,
+        "name": "Diabetes",
+        "expression": {
+          "items": [
+            {
+              "concept": {
+                "CONCEPT_ID": 201826,
+                "CONCEPT_NAME": "Diabetes",
+                "STANDARD_CONCEPT_CAPTION": "Standard",
+                "INVALID_REASON_CAPTION": "Unknown",
+                "CONCEPT_CODE": "",
+                "STANDARD_CONCEPT": "S",
+                "INVALID_REASON": null,
+                "DOMAIN_ID": "Condition",
+                "VOCABULARY_ID": "",
+                "CONCEPT_CLASS_ID": ""
+              },
+              "isExcluded": false,
+              "includeDescendants": true,
+              "includeMapped": false
+            }
+          ]
+        }
+      }
+    ],
+    "PrimaryCriteria": {
+      "CriteriaList": [
+        {
+          "ConditionOccurrence": {
+            "CodesetId": 1
+          }
+        }
+      ],
+      "ObservationWindow": {
+        "PriorDays": 0,
+        "PostDays": 0
+      },
+      "PrimaryCriteriaLimit": {
+        "Type": "First"
+      }
+    },
+    "QualifiedLimit": {
+      "Type": "First"
+    },
+    "ExpressionLimit": {
+      "Type": "First"
+    },
+    "InclusionRules": [],
+    "CensoringCriteria": [],
+    "CollapseSettings": {
+      "CollapseType": "ERA",
+      "EraPad": 0
+    },
+    "CensorWindow": {}
+  },
+  "correction": {
+    "ConceptSets": [
+      {
+        "id": 1,
+        "name": "Diabetes",
+        "expression": {
+          "items": [
+            {
+              "concept": {
+                "CONCEPT_ID": 201826,
+                "CONCEPT_NAME": "Diabetes",
+                "STANDARD_CONCEPT_CAPTION": "Standard",
+                "INVALID_REASON_CAPTION": "Unknown",
+                "CONCEPT_CODE": "",
+                "STANDARD_CONCEPT": "S",
+                "INVALID_REASON": null,
+                "DOMAIN_ID": "Condition",
+                "VOCABULARY_ID": "",
+                "CONCEPT_CLASS_ID": ""
+              },
+              "isExcluded": false,
+              "includeDescendants": true,
+              "includeMapped": false
+            }
+          ]
+        }
+      }
+    ],
+    "PrimaryCriteria": {
+      "CriteriaList": [
+        {
+          "ConditionOccurrence": {
+            "CodesetId": 1
+          }
+        }
+      ],
+      "ObservationWindow": {
+        "PriorDays": 90,
+        "PostDays": 0
+      },
+      "PrimaryCriteriaLimit": {
+        "Type": "First"
+      }
+    },
+    "QualifiedLimit": {
+      "Type": "First"
+    },
+    "ExpressionLimit": {
+      "Type": "First"
+    },
+    "InclusionRules": [],
+    "CensoringCriteria": [],
+    "CollapseSettings": {
+      "CollapseType": "ERA",
+      "EraPad": 0
+    },
+    "CensorWindow": {}
+  },
+  "inclusion": {
+    "ConceptSets": [
+      {
+        "id": 1,
+        "name": "Diabetes",
+        "expression": {
+          "items": [
+            {
+              "concept": {
+                "CONCEPT_ID": 201826,
+                "CONCEPT_NAME": "Diabetes",
+                "STANDARD_CONCEPT_CAPTION": "Standard",
+                "INVALID_REASON_CAPTION": "Unknown",
+                "CONCEPT_CODE": "",
+                "STANDARD_CONCEPT": "S",
+                "INVALID_REASON": null,
+                "DOMAIN_ID": "Condition",
+                "VOCABULARY_ID": "",
+                "CONCEPT_CLASS_ID": ""
+              },
+              "isExcluded": false,
+              "includeDescendants": true,
+              "includeMapped": false
+            }
+          ]
+        }
+      },
+      {
+        "id": 2,
+        "name": "Diabetes",
+        "expression": {
+          "items": [
+            {
+              "concept": {
+                "CONCEPT_ID": 201826,
+                "CONCEPT_NAME": "Diabetes",
+                "STANDARD_CONCEPT_CAPTION": "Standard",
+                "INVALID_REASON_CAPTION": "Unknown",
+                "CONCEPT_CODE": "",
+                "STANDARD_CONCEPT": "S",
+                "INVALID_REASON": null,
+                "DOMAIN_ID": "Condition",
+                "VOCABULARY_ID": "",
+                "CONCEPT_CLASS_ID": ""
+              },
+              "isExcluded": false,
+              "includeDescendants": true,
+              "includeMapped": false
+            }
+          ]
+        }
+      }
+    ],
+    "PrimaryCriteria": {
+      "CriteriaList": [
+        {
+          "ConditionOccurrence": {
+            "CodesetId": 1
+          }
+        }
+      ],
+      "ObservationWindow": {
+        "PriorDays": 365,
+        "PostDays": 30
+      },
+      "PrimaryCriteriaLimit": {
+        "Type": "First"
+      }
+    },
+    "QualifiedLimit": {
+      "Type": "First"
+    },
+    "ExpressionLimit": {
+      "Type": "First"
+    },
+    "InclusionRules": [
+      {
+        "name": "prior dx",
+        "expression": {
+          "Type": "ALL",
+          "CriteriaList": [
+            {
+              "Criteria": {
+                "ConditionOccurrence": {
+                  "CodesetId": 2
+                }
+              },
+              "StartWindow": {
+                "Start": {
+                  "Days": null,
+                  "Coeff": -1
+                },
+                "End": {
+                  "Days": 0,
+                  "Coeff": 1
+                },
+                "UseIndexEnd": false,
+                "UseEventEnd": false
+              },
+              "Occurrence": {
+                "Type": 2,
+                "Count": 1,
+                "IsDistinct": false
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "CensoringCriteria": [],
+    "CollapseSettings": {
+      "CollapseType": "ERA",
+      "EraPad": 0
+    },
+    "CensorWindow": {}
+  }
+}

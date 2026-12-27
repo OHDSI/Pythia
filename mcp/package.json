@@ -1,0 +1,28 @@
+{
+  "name": "pythia-mcp",
+  "version": "0.1.0-beta.1",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "pythia-mcp": "src/cli.mjs"
+  },
+  "files": [
+    "src",
+    "profile.mjs"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "zod": "4.6.7",
+    "@modelcontextprotocol/server": "2.6.0",
+    "jose": "6.3.1"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "prettier": "3.10.3"
+  }
+}
