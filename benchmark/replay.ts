@@ -8,11 +8,11 @@ export type Step = [string, object]
 
 // Only replace the model. Let ATLAS translate, accept and persist every proposal.
 export async function replay(page: Page, api: WebApi, owned: () => Promise<CohortSummary[]>,
-  expression: CohortExpression, edits: Step[] = []) {
+  expression: CohortExpression | null, edits: Step[] = []) {
   const name = 'Fidelity ' + randomUUID()
   const turns: Step[] = [
     ['navigate_to', { view: 'cohort-new' }],
-    ['set_cohort_expression', { expression, summary: 'Pinned phenotype' }],
+    ...(expression ? [['set_cohort_expression', { expression, summary: 'Pinned phenotype' }] as Step] : []),
     ...edits,
     ['save_cohort', { name }],
   ]

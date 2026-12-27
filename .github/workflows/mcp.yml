@@ -1,7 +1,7 @@
 name: MCP contract
 on:
   pull_request:
-    paths: ['mcp/**', 'agent/plugin/**', '.github/workflows/mcp.yml']
+    paths: ['benchmark/parity*', 'mcp/**', 'agent/plugin/**', '.github/workflows/mcp.yml']
 permissions:
   contents: read
 jobs:
