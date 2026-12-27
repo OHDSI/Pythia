@@ -22,5 +22,149 @@
     "prompt": "Identify appendicitis events associated with an inpatient or emergency visit after 365 days without a prior event. End one day after the event ends and combine episodes within 180 days.",
     "sha256": "ccdb5a94446a19bfdadabbe0519b38b89e39ef54a46daeb7407dab375ccb5a8d",
     "reviews": []
+  },
+  {
+    "id": 707,
+    "family": "acute-visits",
+    "split": "development",
+    "prompt": "Identify inpatient hospitalizations through discharge and combine stays separated by up to one day.",
+    "sha256": "6f26a2fe6dffa9df91f45cd191d94bf23ec1ee9f48115eaeb1848c794286f846",
+    "reviews": []
+  },
+  {
+    "id": 1150,
+    "family": "acute-visits",
+    "split": "development",
+    "prompt": "Identify emergency room visits including combined emergency and inpatient visits, ending at discharge.",
+    "sha256": "827aa9eb4254e2299c7bf2c8c92b8e3154b0520f23da4f220a5ee6038795c0fc",
+    "reviews": []
+  },
+  {
+    "id": 694,
+    "family": "appendicitis",
+    "split": "holdout",
+    "prompt": "Identify appendicitis during an inpatient or emergency visit following a 365-day clean window. End at event end.",
+    "sha256": "51d75fdb32190dfef851f7e915417d5a9711c709b8af717f06e9d2f906907e14",
+    "reviews": []
+  },
+  {
+    "id": 63,
+    "family": "transverse-myelitis",
+    "split": "holdout",
+    "prompt": "Identify transverse myelitis indexed on diagnosis, related spinal disease or symptoms. Require a 365-day clean window. End one day after onset.",
+    "sha256": "6837eee93d2634b7b5fdcfe06de9ebbc87502768da2015ac110968d9d5a26fb9",
+    "reviews": []
+  },
+  {
+    "id": 296,
+    "family": "transverse-myelitis",
+    "split": "holdout",
+    "prompt": "Identify transverse myelitis indexed on diagnosis, related spinal disease or symptoms. Require a 365-day clean window. End 180 days after event end and combine episodes within 180 days.",
+    "sha256": "0b220fc67e2e7fe54d2da76ae6712a087e269a26565002855eed80e42baf3137",
+    "reviews": []
+  },
+  {
+    "id": 412,
+    "family": "transverse-myelitis",
+    "split": "holdout",
+    "prompt": "Identify transverse myelitis indexed on diagnosis. Require a 365-day clean window. End one day after onset.",
+    "sha256": "978d78fd77d218b4701fb885452927448e4a8a235e925346eef02bca1230dc7b",
+    "reviews": []
+  },
+  {
+    "id": 691,
+    "family": "transverse-myelitis",
+    "split": "holdout",
+    "prompt": "Identify transverse myelitis indexed on diagnosis, related spinal disease or symptoms. Require a 365-day clean window. End at event end.",
+    "sha256": "7d7696214fc962076dbbf3fdb15a05c65fe81fe9afd01448d42664b07b583aa3",
+    "reviews": []
+  },
+  {
+    "id": 692,
+    "family": "transverse-myelitis",
+    "split": "holdout",
+    "prompt": "Identify transverse myelitis indexed on diagnosis. Require a 365-day clean window. End at event end.",
+    "sha256": "58d8aa239690b3b866c3e30edcda3c802460b934966b31fc0ce2f2691d2c888c",
+    "reviews": []
+  },
+  {
+    "id": 119,
+    "family": "lupus",
+    "split": "development",
+    "prompt": "Identify the first qualifying signs, symptoms, treatment or diagnosis of systemic lupus erythematosus and follow through observation end.",
+    "sha256": "ebf674b349233d514c986015f102a66425c698be2afe275154cf92df119213e2",
+    "reviews": []
+  },
+  {
+    "id": 213,
+    "family": "neutropenia",
+    "split": "development",
+    "prompt": "Identify acquired neutropenia or unspecified leukopenia by diagnosis or laboratory evidence, excluding congenital and genetic neutropenia. Include every event and extend 21 days beyond event end. Combine episodes within 365 days.",
+    "sha256": "634733a3a7b6155ec7e832b2917d298ed889203a861d1a43cc20bedc7767ebb7",
+    "reviews": []
+  },
+  {
+    "id": 693,
+    "family": "neutropenia",
+    "split": "development",
+    "prompt": "Identify acquired neutropenia or unspecified leukopenia by diagnosis or laboratory evidence, excluding congenital and genetic neutropenia. Include every event through event end.",
+    "sha256": "cc83ab255830b9a6c503c046f5203c7cbff0ac25fc99aeaab760f8a86c7fa08a",
+    "reviews": []
+  },
+  {
+    "id": 1316,
+    "family": "neutropenia",
+    "split": "development",
+    "prompt": "Identify acquired neutropenia or unspecified leukopenia by diagnosis or laboratory evidence, excluding congenital and genetic neutropenia. Take the first qualifying event through 90 days after event end.",
+    "sha256": "447705d8fdee26011258b1f2b728b9585900c4f016d03653609e2c5f88a67670",
+    "reviews": []
+  },
+  {
+    "id": 362,
+    "family": "acute-kidney-injury",
+    "split": "holdout",
+    "prompt": "Identify acute kidney injury by diagnosis or qualifying acute dialysis, excluding chronic dialysis. End at event end.",
+    "sha256": "e34bf1bebdec76c831b52e311b31648ac70a3fbe12e7a9636a80624ff2b23487",
+    "reviews": []
+  },
+  {
+    "id": 304,
+    "family": "neurofibromatosis",
+    "split": "development",
+    "prompt": "Identify the first occurrence of type one neurofibromatosis. Follow through observation end.",
+    "sha256": "d674337d7d26bbc5680487749189a3e603b3857272eaab857b2ba64133999bfa",
+    "reviews": []
+  },
+  {
+    "id": 305,
+    "family": "neurofibromatosis",
+    "split": "development",
+    "prompt": "Identify the first occurrence of neurofibromatosis without type two, vestibular schwannoma or hearing problems. Follow through observation end.",
+    "sha256": "7efb27305566afc9e2fdf1b137128b704af0fb39e9601ee5b636d8d81cea2c70",
+    "reviews": []
+  },
+  {
+    "id": 306,
+    "family": "neurofibromatosis",
+    "split": "development",
+    "prompt": "Identify the first occurrence of optic nerve glioma with neurofibromatosis at any time. Follow through observation end.",
+    "sha256": "e90a00479f3d33c0787cb442c8b7585d9b0782292bbd2adaaf4e2232abba5edc",
+    "reviews": []
+  },
+  {
+    "id": 307,
+    "family": "neurofibromatosis",
+    "split": "development",
+    "prompt": "Identify the first occurrence of optic nerve glioma or optic nerve neoplasm with neurofibromatosis at any time. Follow through observation end.",
+    "sha256": "b013f92cbf284c98ddba3f20b519431984c54fe9858f22cbfc4182dedb26df14",
+    "reviews": []
+  },
+  {
+    "id": 308,
+    "family": "neurofibromatosis",
+    "split": "development",
+    "prompt": "Identify neurofibromatosis with a brain MRI and at least three ophthalmology visits within one year. Follow through observation end.",
+    "sha256": "535ef57ab3bdabf18bf6312ad0b66c4d46c67812c64c557c73616b9200c53a73",
+    "reviews": []
   }
 ]

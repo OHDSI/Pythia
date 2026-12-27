@@ -52,7 +52,7 @@ for the full matrix. Use --grep to focus on a specific change.
 
 Use disposable demo stacks only. The live suite is disabled without BENCH_MODE.
 Use `BENCH_MODE=blind SAMPLE_SIZE=all npx playwright test -c benchmark/playwright.config.ts live --list`
-to inspect the planned cases offline. Modes are reuse (1,081 active titles),
+to inspect the planned cases offline. Modes are reuse (1,080 active titles),
 retired (23 status checks) and blind (8 existing authored prompts and 120
 deduplicated description prompts). The latter are exploratory, derived from
 library prose and awaiting independent clinical review. Training exposure is
@@ -134,3 +134,15 @@ SAMPLE_SIZE and remain subject to the request cap. Scheduled runs keep one
 fixed anchor per mode and rotate the remaining slots. The scorecard retains
 the latest result per task across gaps and reports matched attempt counts.
 The first run after the task fingerprint change starts a fresh baseline.
+
+### Review queue
+
+Run `node benchmark/clinical-review.mjs > /tmp/packets.jsonl` after preparation.
+Compare each draft prompt to the referenced expression, including time anchors,
+exclusions and exit rules. Correct ambiguous requirements before signing.
+Record two independent decisions in clinical-review.json with reviewer,
+rationale, decision (approve or reject) and the printed fingerprint. Regenerate
+packets and repeat review after any change. These prompts are pending review.
+The 21 candidates exclude 269, superseded by 362 according to its description.
+Holdout families are reserved from ordinary blind prompts. The public library
+remains available for separate retrieval and deterministic fidelity tests.
