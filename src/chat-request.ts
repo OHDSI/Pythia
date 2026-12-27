@@ -11,10 +11,7 @@ export function chatPath(path?: string): string {
   return path
 }
 
-// Backend context/artifact `kind` enum is snake_case (get_artifact /
-// review_artifact schemas); the frontend's ArtifactKind is camelCase. Only
-// the 3 multi-word kinds actually differ — the rest are identity mappings,
-// listed explicitly so a typo here fails loudly instead of falling through.
+// Map frontend artifact names to WebAPI tool schema names explicitly.
 const ARTIFACT_KIND_TO_BACKEND: Record<ArtifactKind, string> = {
   cohort: 'cohort',
   conceptSet: 'concept_set',
@@ -44,17 +41,8 @@ export interface AgentRequestBody {
   metadata?: AgentRequestMetadata
 }
 
-// Shapes the request body the trex agents plugin runtime expects
-// (`metadata: {sourceKey, context: {route, artifact, params}, plan}`) from the
-// client-side refs that already exist for other purposes (routeContext
-// drives navigate_to undo; activePlan drives the plan card). Exported and
-// pure so it's testable without constructing a Chat instance.
-//
-// When sourceKey, routeContext, AND plan are all null/undefined, omit the
-// `metadata` key entirely rather than sending it with every field null —
-// the prompt's "## Request context format" documents the absence of
-// <context> as meaning "no artifact/plan", so an empty-but-present metadata
-// object would be a different signal than simply not sending one.
+// Omit metadata when no context is available. Trex distinguishes an absent field from an
+// empty object.
 export function buildAgentRequestBody(
   sourceKey: string | null,
   routeContext: RouteContext | null,

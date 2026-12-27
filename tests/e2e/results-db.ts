@@ -1,12 +1,7 @@
 import { execFileSync } from 'node:child_process'
 
-// Read access to the generated cohort rows. WebAPI only reports counts per
-// cohort (no intersection), so comparing who is in two cohorts needs the
-// results table itself. psql runs inside the compose stack's ATLAS Postgres
-// container, which publishes no port: against that database itself for the
-// bundled Eunomia source, and over the network to the source's own database
-// (host, port, user and password from WebAPI's source table) for any other.
-// When that is unavailable the comparison is inconclusive.
+// WebAPI counts cannot establish cohort overlap. Query the source results table via the
+// Compose psql client. Missing access makes the comparison inconclusive.
 
 const PROJECT = process.env.PYTHIA_E2E_COMPOSE_PROJECT || 'atlas3-trex'
 // Hostnames that mean "the ATLAS Postgres container itself".
@@ -64,10 +59,7 @@ export function cohortSubjects(sourceKey: string, cohortId: number): Set<number>
   return new Set(out ? out.split('\n').map(Number) : [])
 }
 
-// One row per cohort episode, as "subject|start|end". Inclusion rules, washout
-// windows, event limits and exit strategies change which episodes a cohort has
-// (and when they end) even when the same people qualify, so person overlap
-// alone cannot score them.
+// Compare complete episodes so date changes count even when membership is unchanged.
 export function cohortEpisodes(sourceKey: string, cohortId: number): Set<string> {
   const src = source(sourceKey)
   if (!src) throw new Error('results schema not reachable')

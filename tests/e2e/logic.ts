@@ -1,10 +1,7 @@
 import { codesetItems, type CohortExpression, type WebApi } from './webapi'
 
-// What a cohort definition does beyond its index concepts, read from the
-// expression itself. On a small dataset like Eunomia most of this logic is
-// invisible in the generated cohort (dropping a 30-day washout or an asthma
-// exclusion changes nothing there), so scoring the data alone would pass a
-// definition that left it out. Comparing the logic catches that on any data.
+// Compare logic separately because omitted criteria may leave the same patients on a
+// small dataset.
 
 export type Exit =
   | { kind: 'end of observation' }

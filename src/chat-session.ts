@@ -1,7 +1,4 @@
-// Module-level chat session manager. The Chat instance lives outside any
-// component setup() so it survives parcel unmount/remount. Multiple sessions
-// are stored in localStorage; the user can switch between them via the
-// toolbar picker without losing in-flight history.
+// Keep the session alive across panel unmounts.
 
 import { chatPath, buildAgentRequestBody } from './chat-request'
 import { proposalKind } from './proposal-kind'
@@ -88,12 +85,8 @@ export interface NavigateHandlerDeps {
   addToolResult: (r: { tool: string; toolCallId: string; output: unknown }) => void
 }
 
-// Names of the host-page browser tools advertised with the most recent
-// request. onToolCall fires for EVERY tool call in the stream — server tools
-// included, since the backend never marks them providerExecuted — so only a
-// name in this set may be dispatched to the browser registry. Replaced (not
-// merged) on each send: a call answering an older request whose tool has
-// since unmounted still fails cleanly inside callBrowserTool.
+// Only dispatch browser tools advertised for this request. The live registry handles
+// tools removed since then.
 let advertisedBrowserTools = new Set<string>()
 // A future host command must opt in explicitly. A similarly named direct
 // apply, save or execution tool must never silently join study conversations.
@@ -151,21 +144,13 @@ interface CapabilityApplyResult {
   error?: string
 }
 
-// Delegates translation+apply to ATLAS's `capability.apply` bus handler
-// (Task A3 moved the CIRCE translation there). ATLAS validates the view
-// against its route manifest and performs the navigation; we only rebuild
-// the undo toast from the tool call's own args plus our local
-// sessionRouteContext, since ATLAS's reply doesn't echo the route/reason.
 export async function handleNavigateTool(
   toolCall: { toolCallId: string; input: unknown },
   deps: NavigateHandlerDeps
 ): Promise<void> {
   const args = (toolCall.input ?? {}) as Record<string, unknown>
 
-  // Capture the previous route from the last-fetched shell context so the
-  // user can undo. sessionRouteContext is refreshed by ChatPanel before
-  // each message send, so it reflects where the user was AT SEND TIME —
-  // which is when the model decided to navigate.
+  // Capture the previous route before navigating so the user can undo.
   const ctx = sessionRouteContext.value
   const previous = ctx?.routeName
     ? { name: ctx.routeName, params: { ...(ctx.routeParams ?? {}) } as Record<string, string | number> }
@@ -178,10 +163,8 @@ export async function handleNavigateTool(
       args,
     })
   } catch {
-    // capability.apply rejects after a 30s bus timeout (or if ATLAS's handler
-    // throws). Degrade to the same "not applied" tool-result the host would
-    // send on an explicit rejection, so the agent loop always gets a result
-    // instead of hanging on this awaited request forever.
+    // Resolve timeouts and handler errors as failed applications so the agent receives a
+    // tool result.
     res = undefined
   }
 
@@ -269,16 +252,9 @@ export const applyingProposal = computed(() =>
 // can re-render the buttons without losing state.
 export const asks = ref<Record<string, AskState>>({})
 
-// True when the last completed agent turn finished because we capped the
-// auto-loop at MAX_AUTO_STEPS (model still wanted more tool calls, but we
-// stopped sending). Drives the "Continue?" inline card in ChatPanel.
-// Cleared whenever a new message is sent.
 export const maxStepsReached = ref(false)
 
-// Live token getter set by the host on parcel mount. We prefer this over
-// reading sessionToken because Atlas3 silently refreshes the JWT in the
-// background — a snapshot taken at panel-mount time goes stale and the
-// next chat request 401s.
+// Read a fresh token from the host for each request.
 let tokenProvider: (() => Promise<string>) | null = null
 export function setTokenProvider(fn: (() => Promise<string>) | null) {
   tokenProvider = fn
@@ -298,9 +274,7 @@ interface PersistedSession {
   proposals: Record<string, ProposalState>
   activePlan?: Plan | null
   planHistory?: Plan[]
-  // Legacy field names from before the Checklist→Plan rename. Kept on the
-  // read path so old persisted sessions don't drop their plan card. Not
-  // written by current code.
+  // Read-only aliases for sessions saved before the Checklist rename.
   activeChecklist?: Plan | null
   checklistHistory?: Plan[]
   asks?: Record<string, AskState>
@@ -331,11 +305,7 @@ function safeWrite(key: string, value: unknown) {
   }
 }
 
-// Global, independent of any specific proposal card and any single chat
-// session — a standing user preference for how much manual review they
-// want, mirroring Claude Code's own auto-accept-edits toggle. Persisted so
-// it survives reloads; NOT part of PersistedSession, since it isn't tied
-// to one chat's content.
+// Auto-approval is a user preference shared across chats.
 const AUTO_APPROVE_KEY = 'cohort-agent-plugin.autoApprove.v1'
 export const autoApproveProposals = ref<boolean>(safeRead<boolean>(AUTO_APPROVE_KEY, false))
 
@@ -375,9 +345,6 @@ function readSession(id: string): PersistedSession {
   return {
     messages: sess.messages ?? [],
     proposals: sess.proposals ?? {},
-    // Prefer the new field names; fall back to the legacy
-    // `activeChecklist`/`checklistHistory` for sessions persisted before
-    // the rename so old chats don't lose their plan card.
     activePlan: sess.activePlan ?? sess.activeChecklist ?? null,
     planHistory: Array.isArray(sess.planHistory)
       ? sess.planHistory
@@ -483,12 +450,7 @@ function ensureActiveSession(): string {
   return active
 }
 
-// Persisting copies the whole conversation and rewrites it to localStorage.
-// Doing that on every change meant once per streamed chunk, with a deep watch
-// walking every message each time: in a long session (100+ tool calls with
-// large search results) that is megabytes of copying per chunk, growing with
-// the square of the session, and the tab ran out of memory and crashed. So
-// persist at most once per PERSIST_INTERVAL_MS, and flush when the page goes.
+// Throttle full-history writes during streaming and flush on page exit.
 export const PERSIST_INTERVAL_MS = 1000
 
 let flushSession: (() => void) | undefined
@@ -589,22 +551,13 @@ export interface ProposalResolver {
 let autoSendSuppressed = false
 export function clearAutoSendSuppression(): void { autoSendSuppressed = false }
 
-// A user decision (accept/reject on a proposal card) resolves the tool call the
-// model was blocked on, so the turn should simply carry on. Without this the
-// conversation stalls until someone types "continue", because the auto-send
-// gate below only fires when the last turn finished with reason 'tool-calls' —
-// and a turn that ended with a proposal plus a summary paragraph often doesn't.
-// Set by resolveProposal/acceptProposal, consumed once by the gate.
+// A proposal followed by summary text can finish with stop. Resume once when the user
+// decides.
 let resumeAfterDecision = false
 export function markUserDecided(): void { resumeAfterDecision = true }
 
-// True from the moment the SDK decides to auto-continue until that request
-// actually starts. Any addToolResult can arm it — navigate_to, a proposal
-// decision, the proposal timeout, an ask_user record — and until the request
-// flips status to submitted/streaming, `isStreaming` still reads false. A
-// message sent in that window becomes a SECOND concurrent makeRequest, and the
-// SDK then reads state off an undefined active response ("Cannot read
-// properties of undefined (reading 'state')"), which kills the session.
+// Block user sends between automatic continuation and the SDK entering streaming state.
+// Concurrent requests corrupt the active response.
 let autoSendArmed = false
 let autoSendArmedAt = 0
 export function isAutoSendArmed(): boolean {
@@ -739,16 +692,8 @@ export function resolveProposal(
   })
 }
 
-// Every proposal card is an UNRESOLVED tool call: the model is blocked on a
-// tool result that only arrives when the user clicks Accept/Reject (or when the
-// 10-minute timeout above fires). If the user types a chat message instead, the
-// next request would carry an assistant tool call with no matching tool result,
-// and the AI SDK aborts the whole exchange with AI_MissingToolResultsError —
-// which surfaces as "An error occurred." and leaves the session unusable.
-//
-// So: before sending a typed message, resolve anything still pending as
-// 'dismissed'. Mirrors what send() already does for pending ask_user prompts.
-// Returns how many were dismissed (for tests/telemetry).
+// Resolve outstanding proposals and questions before a new user message. The provider
+// rejects histories with missing tool results.
 export async function dismissPendingProposals(deps: ProposalResolver): Promise<number> {
   let dismissed = 0
   const writes: unknown[] = []
@@ -778,14 +723,7 @@ export async function dismissPendingProposals(deps: ProposalResolver): Promise<n
   return dismissed
 }
 
-// Shared accept pipeline: delegate the recorded tool call to ATLAS's
-// `capability.apply` bus handler, which owns the full CIRCE translation
-// (Task A3) and now also applies it, advance any linked plan step from the
-// returned kind, then resolve the tool result. Used by both a manual card
-// click (ChatPanel.vue's onAccept) and the auto-approve path
-// (recordAndMaybeAutoAccept) — same effect either way, just triggered
-// differently. Reuses the module's own _hostBus (set once at mount by
-// setHostBridge) rather than requiring a bus be passed in.
+// Manual and automatic approvals share the same ATLAS apply result and plan updates.
 export async function acceptProposal(
   toolCallId: string,
   deps: ProposalResolver
@@ -837,13 +775,8 @@ export async function acceptProposal(
   if (proposals.value[toolCallId] === p) resolveProposal(toolCallId, 'accepted', deps, result)
 }
 
-// `select_plan_template` is a SERVER tool (has `:run` agent-side). Its OUTPUT
-// — the gated-plan payload — is streamed back as a `tool-select_plan_template`
-// message part with `state: 'output-available'`. Server-tool outputs do NOT
-// flow through `onToolCall` (that only fires for client-executed tools and
-// carries input, not output), so we observe the message parts instead. We
-// dedupe by toolCallId so a deep watch firing repeatedly only instantiates the
-// plan once.
+// Template results arrive through the message stream. Deduplicate by toolCallId because
+// the watcher runs on every update.
 const appliedPlanTemplateCallIds = new Set<string>()
 
 export function scanForPlanTemplateOutput(
@@ -879,13 +812,7 @@ export function applyPendingPlanTemplates(messages: ReadonlyArray<UIMessage>): v
   })
 }
 
-// Seed the dedup set from a (persisted) messages array. On session restore the
-// persisted messages already contain the `select_plan_template` output part —
-// without seeding, the deep watch would see it with an empty set and re-apply
-// the gated plan, clobbering the progress `restorePlans` just restored. We
-// collect every toolCallId of an output-available template part, matching the
-// SAME part-shape predicate `scanForPlanTemplateOutput` uses (type + state +
-// toolCallId) so the two stay in sync.
+// Mark restored template results as seen so the watcher cannot reset saved plan progress.
 export function collectPlanTemplateCallIds(messages: readonly unknown[]): string[] {
   const ids: string[] = []
   for (const m of (messages ?? []) as Array<{ parts?: unknown[] }>) {
@@ -909,10 +836,7 @@ export function getChatInstance(): Chat<UIMessage> {
     active: persisted.activePlan ?? null,
     history: persisted.planHistory ?? [],
   })
-  // Seed the dedup set from the persisted messages BEFORE the Chat is
-  // constructed and its deep watch attached, so the already-persisted
-  // template output is treated as already-applied and `scanForPlanTemplateOutput`
-  // does not re-apply the gated plan (which would reset the restored progress).
+  // Seed before attaching the watcher to avoid replaying restored plans.
   appliedPlanTemplateCallIds.clear()
   for (const cid of collectPlanTemplateCallIds(persisted.messages)) appliedPlanTemplateCallIds.add(cid)
 
@@ -947,39 +871,15 @@ export function getChatInstance(): Chat<UIMessage> {
     },
   })
 
-  // Hard cap on the auto-loop. The @ai-sdk/vue Chat keeps ONE assistant
-  // message per user turn — auto-resends extend that same message's
-  // `parts` array with more tool-call/text blocks rather than appending
-  // a fresh message. We use the number of tool-input-available parts on
-  // the last assistant message as the step proxy: each auto-resend
-  // typically produces one new tool call. Two earlier versions of this
-  // predicate (counting whole messages, then counting `step-start`
-  // parts) didn't bite because (a) message count stays at 1 and (b)
-  // bao's SSE doesn't emit `start-step` chunks, so step-start parts
-  // never materialise.
-  // Configurable via VITE_PYTHIA_MAX_AUTO_STEPS at build time, with a
-  // dev-convenience runtime override at localStorage.pythiaMaxAutoSteps
-  // (no rebuild needed — set it in DevTools, refresh).
-  // 50 is the default so multi-cohort / pipeline flows (build + save several
-  // cohorts, then a pathway/characterization that references them) complete in
-  // one turn; the env + localStorage overrides still apply. Tighten it if you
-  // observe the "tool-loop forever" failure mode the cap was added to prevent.
+  // Count tool calls because the SDK appends continuations to one message and the stream
+  // omits step boundaries.
   const MAX_AUTO_STEPS = resolveMaxAutoSteps()
-  // bao runs ONE Bedrock turn per request and ends with a `finish` chunk
-  // carrying a `finishReason` ("tool-calls" | "stop" | "length" | "error").
-  // The client is supposed to drive the multi-turn loop only when the model
-  // wants more tool round-trips (i.e. `tool-calls`). bao does NOT emit
-  // step boundary chunks, so the AI SDK's `lastAssistantMessageIsComplete-
-  // WithToolCalls` predicate looks at the whole message as a single step
-  // and stays true even after the model has finalised — re-prompting
-  // forever. We capture the last finishReason in `onFinish` (fired before
-  // `shouldSendAutomatically`) and gate the predicate on it.
+  // Use the last finish reason to decide whether to continue. Without step boundaries the
+  // SDK can mistake earlier tool calls for a pending step.
   let lastFinishReason: string | undefined
   const sendAutomaticallyWithCap: NonNullable<ConstructorParameters<typeof Chat<UIMessage>>[0]['sendAutomaticallyWhen']> = ({ messages }) => {
-    // A dismissal resolves the last outstanding tool call, which would
-    // otherwise auto-continue the turn — racing the user's own message that
-    // triggered the dismissal in the first place (two concurrent makeRequest
-    // calls). The typed message is the intended continuation, so skip this one.
+    // Suppress auto-continuation on dismissal because the user's message starts the next
+    // turn.
     if (chat !== chatInstance || autoSendSuppressed) return false
     // The user just accepted/rejected a card: resume the turn they unblocked.
     if (resumeAfterDecision) {
@@ -1091,10 +991,7 @@ export function getChatInstance(): Chat<UIMessage> {
         return
       }
       if (CLIENT_SIDE_TOOLS.has(toolCall.toolName)) {
-        // Gate skip-ahead: if a GATED plan is active and this proposal jumps
-        // past its first not-done required step, don't render the card —
-        // feed the correction back as the tool-result so the model retries
-        // the correct step (same addToolResult path the timeout handler uses).
+        // Return a correction to the model if a proposal skips a required plan step.
         const kind = proposalKind(toolCall.toolName, (toolCall.input ?? {}) as Record<string, unknown>)
         if (kind) {
           const gate = gateProposal(kind)
@@ -1113,10 +1010,6 @@ export function getChatInstance(): Chat<UIMessage> {
           { addToolResult: (r) => chat.addToolResult(r) },
           { groupId, groupIndex }
         )
-        // If autoApproveProposals is off, this only records — accept/reject
-        // in ChatPanel calls resolveProposal, which sends the real outcome
-        // as the tool-result. If auto-approve is on, recordAndMaybeAutoAccept
-        // queues it for application in arrival order.
         return
       }
       // Built-in client tools returned above. A remaining call is either a
@@ -1133,9 +1026,7 @@ export function getChatInstance(): Chat<UIMessage> {
   return chat
 }
 
-// Puts the stored files back into the open chat's messages (their saved copy
-// holds only placeholders). Runs after the chat is shown, so it merges into
-// whatever the messages are by then and gives up if the user switched chats.
+// Restore files into the latest messages only if the same chat is still open.
 async function restoreSessionAttachments(id: string): Promise<void> {
   const chat = chatInstance
   if (!chat) return
@@ -1193,10 +1084,7 @@ export function switchToSession(id: string) {
     active: persisted.activePlan ?? null,
     history: persisted.planHistory ?? [],
   })
-  // Seed the dedup set from the restored messages BEFORE assigning them to the
-  // Chat (which fires the deep watch), so the persisted template output is
-  // treated as already-applied and the gated plan is not re-applied — that
-  // would reset the step progress `restorePlans` just restored.
+  // Seed before assignment because replacing messages triggers the plan watcher.
   appliedPlanTemplateCallIds.clear()
   for (const cid of collectPlanTemplateCallIds(persisted.messages)) appliedPlanTemplateCallIds.add(cid)
   if (chatInstance) chatInstance.messages = persisted.messages
@@ -1221,11 +1109,7 @@ export function deleteChatSession(id: string) {
   }
 }
 
-// Tell the agent to keep going after we capped its auto-loop. bao doesn't
-// expose a true "resume" endpoint — sending a fresh user turn is the
-// established way to extend the conversation, and matches what a human
-// would type to nudge a stalled chat. Clearing the flag here also covers
-// the case where the user types their own message instead of clicking.
+// Send a new message to continue after the cap. The runtime has no resume endpoint.
 export function continueChat(): void {
   if (!chatInstance) return
   maxStepsReached.value = false

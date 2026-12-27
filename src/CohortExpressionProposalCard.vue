@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import ProposalProgress from './ProposalProgress.vue'
-// Card for set_cohort_expression: the agent replaces the whole cohort with a
-// Circe definition. The user approves the design, so the card spells it out:
-// the agent's own summary, then an outline read from the definition itself
-// (entry events, rules, exit, event limit), with the JSON one click away.
+// Show the CIRCE definition alongside the agent's summary before replacing the cohort.
 import { computed, ref } from 'vue'
 import type { ProposalState } from './types'
 

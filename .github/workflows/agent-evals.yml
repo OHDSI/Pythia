@@ -100,10 +100,7 @@ jobs:
             agent/plugin/.eve/
           retention-days: 14
 
-  # End-to-end cohort creation through the real ATLAS UI: Pythia's proposals are
-  # applied by ATLAS (auto-approve), saved to WebAPI and generated on Eunomia,
-  # and the assertions read what WebAPI persisted. The eve evals above cannot
-  # get there: they stop at the first client-side proposal.
+  # Exercise approval, persistence and generation against the demo stack.
   cohort-e2e:
     needs: credentials
     if: needs.credentials.outputs.available == 'true'

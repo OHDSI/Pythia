@@ -4,18 +4,12 @@
   An AI assistant for designing OMOP cohorts, built into ATLAS v3.0.
 </p>
 
-Describe the cohort you want in plain language and Pythia builds it with you.
-It searches the vocabulary of the database you are connected to, then proposes
-each part of the definition as a card: the entry event, the inclusion rules,
-the exclusions, the observation window. You accept or reject each card, and only
-what you accept reaches the cohort editor.
+Describe a cohort in plain language. Pythia searches your data source’s
+vocabulary and proposes entry events, inclusion rules, exclusions and
+observation windows. Review each proposal in ATLAS before applying it.
+Check the selected concepts and generated results against your study question.
 
-Two things it will not do. It will not put a concept in your cohort unless that
-concept came back from a search against your own data source, so it cannot
-quietly invent a code that does not exist there. And it will not tell you what
-an analysis shows without reading the generated result first. 
-
-For the optional Strategus study advisor, see [Sibyl deployment and review](docs/sibyl.md). Set `PYTHIA_BLOCK_PATIENT_DATA=true` on Sibyl deployments.
+For headless clients, see the [MCP server guide](mcp/README.md).
 
 ## Two ways to run it
 
@@ -102,8 +96,12 @@ permissions `trex:pythia`, `trex:access` and `trex:admin`, set up by
 
 ## Configuration
 
-Everything is set in `.env`, and every option is listed in `.env.example` with
-its default.
+See [`.env.example`](.env.example) for the stack settings and defaults.
+
+To disable individual patient lookups, set `PYTHIA_BLOCK_PATIENT_DATA=true`
+in the agent environment and restart the service. This blocks
+`get_person_profile` and `get_cohort_samples`. Aggregate counts remain available.
+Prompts and attachments can still reach the configured model provider.
 
 ### Choosing the model
 

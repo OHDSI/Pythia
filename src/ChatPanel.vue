@@ -201,10 +201,6 @@ const canSend = computed(() =>
   (inputText.value.trim().length > 0 || pendingAttachments.value.length > 0)
 )
 
-// The Chat instance lives in chat-session.ts as a module-level singleton so
-// it survives this component's mount/unmount cycle (FAB open/close) and is
-// hydrated from localStorage on first instantiation. Messages, status, and
-// errors are reactive Vue refs inside the Chat.
 const chat = getChatInstance()
 
 const messages = computed(() => chat.messages)
@@ -252,10 +248,6 @@ const proposalGroups = computed<ProposalGroup[]>(() => {
   return Array.from(buckets.values())
 })
 
-// Cards are anchored to the assistant message whose tool call produced them.
-// Rendering every card in one block after the transcript (as this used to)
-// put a card from the middle of the conversation *below* everything the model
-// said afterwards — so the reply read out of order.
 const groupsByMessage = computed<Map<string, ProposalGroup[]>>(() => {
   const byMsg = new Map<string, ProposalGroup[]>()
   for (const g of proposalGroups.value) {
@@ -279,17 +271,8 @@ const asksByMessage = computed<Map<string, AskState[]>>(() => {
   return byMsg
 })
 
-// Place each card immediately after the tool call that produced it. Anchoring
-// only to the parent MESSAGE isn't enough: the model usually writes its summary
-// text after the tool calls, so cards appended at the end of the message still
-// rendered below that text (and below the typing dots). `groupIndex` is the
-// ordinal of the tool part within the message, which is exactly what we need.
-// Where each tool call actually sits right now. `groupId` is captured when the
-// proposal is recorded, and if the tool part hasn't been committed to
-// chat.messages yet it comes back undefined — the card is then orphaned and
-// stuck at the bottom of the transcript for the rest of the session. Resolving
-// the anchor at render time is self-healing: as soon as the part exists, the
-// card snaps to its place in the conversation.
+// Anchor cards to their live tool parts so they appear before any later summary text,
+// even when a card arrives before its part.
 const anchorByCallId = computed(() => {
   const m = new Map<string, { msgId: string; partIdx: number }>()
   for (const msg of messages.value) {
@@ -327,10 +310,7 @@ const cardsByPart = computed(() => {
 
 const NO_CARDS: { groups: ProposalGroup[]; asks: AskState[] } = { groups: [], asks: [] }
 
-// A turn often fires the same tool many times in a row (six search_concepts
-// while it resolves a concept set). Six identical chips is noise; one chip with
-// a count says the same thing. Consecutive runs only — a later, separate run of
-// the same tool stays its own chip, because the order tells a story.
+// Collapse consecutive calls only, preserving tool order.
 interface DisplayRow {
   kind: 'text' | 'tool' | 'attachments'
   part: unknown
@@ -392,11 +372,8 @@ function trailingCards(msgId: string) {
   }
 }
 
-// Anything we can't anchor (legacy cards persisted before groupId existed, or
-// whose parent message is no longer in the transcript) still has to render —
-// it falls to the bottom, exactly as before.
-// A persisted turn may lack tool parts. Its cards already render in
-// trailingCards, so reserve the fallback area for missing turns.
+// Only missing parent turns need this fallback. Existing turns render their own trailing
+// cards.
 const messageIds = computed(() => new Set(messages.value.map(m => m.id)))
 const orphanGroups = computed(() =>
   proposalGroups.value.filter(g => !messageIds.value.has(g.id) && !anchorByCallId.value.has(g.items[0]?.id ?? ''))
@@ -405,10 +382,6 @@ const orphanAsks = computed(() =>
   askList.value.filter(a => (!a.groupId || !messageIds.value.has(a.groupId)) && !anchorByCallId.value.has(a.id))
 )
 
-// The last assistant message — that's where the typing indicator attaches
-// while a response is streaming. We track it by id so a brand-new
-// assistant message that hasn't received any text part yet still gets the
-// dots (rendered as a standalone bubble in that case).
 const lastAssistantMessage = computed(() => {
   for (let i = messages.value.length - 1; i >= 0; i--) {
     if (messages.value[i].role === 'assistant') return messages.value[i]
@@ -421,21 +394,9 @@ const showTypingIndicator = computed(() => {
   return true
 })
 
-// True only for the LAST part overall of the last assistant message AND
-// only when that part is text. Keeps the dots glued to the bottom of the
-// streaming bubble so any tool chip that arrives next still appears
-// ABOVE the typing indicator. When the last part isn't text (e.g. a
-// fresh tool-call chip), this returns false and the standalone bubble
-// below picks up the indicator.
-// Cards for a message render after its parts, so the dots glued to a trailing
-// text bubble would sit ABOVE them. Whenever a message has cards, fall back to
-// the standalone bubble, which renders after the whole message and therefore
-// below the cards.
+// Attach the dots to trailing text only when no cards follow. Otherwise render them below
+// the message.
 function hasCardsFor(msgId: string): boolean {
-  // Orphan cards (no groupId, so not tied to any message) render after the
-  // whole transcript. If we leave the inline dots on, they sit ABOVE those
-  // cards. Any card on screen means the dots belong in the standalone bubble,
-  // which renders last.
   if (orphanGroups.value.length > 0 || orphanAsks.value.length > 0) return true
   return (groupsByMessage.value.get(msgId)?.length ?? 0) > 0 ||
     (asksByMessage.value.get(msgId)?.length ?? 0) > 0
@@ -454,11 +415,6 @@ function isTrailingAssistantTextPart(
   return !!textOf(parts[partIdx])
 }
 
-// True when the assistant is mid-stream but the bottom of the
-// conversation isn't a text part the dots are already glued to. Covers:
-//   - No assistant message yet (user just sent, first chunk pending)
-//   - Last assistant part is a tool-call chip (newest tool sits above
-//     the dots; the standalone bubble adds them below it)
 const showStandaloneTypingBubble = computed(() => {
   if (!showTypingIndicator.value) return false
   const last = lastAssistantMessage.value
@@ -741,12 +697,7 @@ function onSubmit(e: Event) {
   send(inputText.value)
 }
 
-// Resolved cards STAY in the transcript. They used to delete themselves a
-// couple of seconds after a decision "to keep the stream clean", but that threw
-// away the record of what was proposed and what the user did about it — the one
-// thing a reviewer needs to audit an agent-built cohort. Resolved cards already
-// render in a compact, muted state ("Added to cohort" / "Rejected" / "Saved"),
-// and they are persisted with the session, so the history survives a reload.
+// Keep resolved cards as a record of the user's decisions.
 
 function onToggleAutoApprove() {
   setAutoApproveProposals(!autoApproveProposals.value)
@@ -795,13 +746,8 @@ function pickStarter(text: string) {
   send(text)
 }
 
-// Smooth scroll to bottom on new chunks while user is near bottom.
-// Whether the transcript should stay pinned to the bottom. This has to be
-// measured from the user's own scrolling, NOT re-derived after each update:
-// checking "am I near the bottom?" inside nextTick measures the container
-// AFTER the new content landed, so one big streamed chunk (or a plan card)
-// pushes the gap past the threshold in a single tick and auto-scroll switches
-// itself off for the rest of the turn — new text then streams in off-screen.
+// Measure scroll intent before content grows. A large chunk can push a pinned transcript
+// past the threshold.
 const stickToBottom = ref(true)
 
 function updateStickiness() {
@@ -817,10 +763,7 @@ function maybeScrollToBottom() {
     el.scrollTop = el.scrollHeight
   })
 }
-// Watching messages alone misses everything that isn't a message: proposal and
-// ask cards, the plan card, resolved-state changes. Those grow the transcript
-// too, and without this the panel stays put while new content lands off-screen.
-// A MutationObserver on the container catches all of it, whatever the source.
+// Observe the transcript because cards can change its height without adding messages.
 let scrollObserver: MutationObserver | null = null
 onMounted(() => {
   const el = messagesContainer.value
@@ -888,11 +831,7 @@ function applySize(w: number, h: number) {
   overlayPanel.style.maxHeight = 'none'
 }
 
-// Full-screen mode. The host pins the panel bottom-right at a fixed size; for
-// reading a long transcript or a wide proposal table that's cramped, so let the
-// user blow it up to the whole viewport and back. The pre-fullscreen size is
-// remembered in memory (not persisted) so restoring returns exactly where they
-// were, including a size they had dragged to.
+// Preserve the user's panel size and position across full-screen mode.
 const isFullscreen = ref(false)
 let sizeBeforeFullscreen: { w: number; h: number } | null = null
 

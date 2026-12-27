@@ -5,10 +5,7 @@ import vuetify from 'vite-plugin-vuetify';
 export default defineConfig({
   plugins: [
     vue(),
-    // styles: 'none' disables vite-plugin-vuetify's per-component CSS
-    // injection. The host page already serves Vuetify CSS at the same
-    // major version, so the plugin reuses those classnames without
-    // shipping a duplicate (and conflicting) stylesheet.
+    // The host supplies Vuetify CSS.
     vuetify({ autoImport: true, styles: 'none' }),
   ],
   build: {

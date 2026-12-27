@@ -107,9 +107,5 @@
     (is (nil? (:run t)) (str (:name t) " must be schema-only (no :run)"))))
 
 (deftest agent-tools-name-set-matches-tools-all
-  ;; Sanity check that the eve adapter (pythia.agent-tools, P2) exposes
-  ;; exactly the same name set as pythia.tools/all — the parity baseline
-  ;; above is meaningless if the two diverge. execute/clientOnly presence
-  ;; per tool is covered by agent_tools_test.cljs, not duplicated here.
   (is (= (set (map :name tools/all))
          (set (js/Object.keys agent-tools/tools)))))

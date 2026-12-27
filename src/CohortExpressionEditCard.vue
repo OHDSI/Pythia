@@ -1,8 +1,5 @@
 <script setup lang="ts">
 import ProposalProgress from './ProposalProgress.vue'
-// Card for edit_cohort_expression: JSON Patch operations on the cohort open in
-// the editor. The user approves the change, so the card shows the agent's
-// summary and then each operation in words, with the values one click away.
 import { computed, ref } from 'vue'
 import type { ProposalState } from './types'
 

@@ -8,14 +8,8 @@ export default defineEval({
     "ordinary ALL rule that REQUIRES the event it claims to exclude",
   tags: ["workflow", "correctness"],
   async test(t) {
-    // Observed live: the agent named a rule "…prior GI safety exclusions" and
-    // encoded all three criteria as "at least 1", so the cohort REQUIRED a GI
-    // bleed. It built, generated and read back fine — the definition simply
-    // answered the opposite question.
-    // Asked directly, the way inclusion-rule-proposal does: a turn ends at its
-    // FIRST pending clientOnly proposal, so a from-scratch cohort flow stops at
-    // set_entry_event and never reaches the exclusion. Requesting the exclusion
-    // itself is the only way this harness can observe how it was encoded.
+    // Request the exclusion directly so the harness sees its cardinality before the first
+    // client proposal ends the turn.
     const turn = await t.send(
       "Add an exclusion to the cohort I am building: drop anyone with a prior " +
         "gastrointestinal hemorrhage before the index date. Propose it now — no plan, " +

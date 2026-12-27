@@ -1,12 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 
-// Drives the real Pythia panel inside ATLAS the way a researcher would: sign
-// in, open the panel, ask, then react to whatever the agent puts on screen
-// (questions, proposal cards, the step-budget card) until a goal checked
-// against WebAPI holds. Proposals are applied by ATLAS itself (auto-approve
-// takes the same accept path a click does), so a cohort that shows up in
-// WebAPI went through the whole chain: model -> tools -> proposal -> ATLAS's
-// CIRCE translation -> WebAPI save.
+// Drive the real ATLAS panel through proposal approval and WebAPI persistence.
 
 const ATLAS_USER = process.env.ATLAS_USER || 'admin'
 const ATLAS_PASS = process.env.ATLAS_PASS || 'admin'

@@ -1,11 +1,6 @@
 <script setup lang="ts">
 import ProposalProgress from './ProposalProgress.vue'
-// Cards for the parts of a cohort that carry no concept: an age or sex
-// restriction, which qualifying events count, a study window, the era gap,
-// and removals. Without this they fell through to the criterion card, which
-// looks for a concept, finds none, and renders "Unnamed concept" — the same
-// way save_cohort did before it got its own card. A proposal the user cannot
-// read is a proposal they cannot meaningfully approve.
+// Show the proposed setting directly when there is no concept to display.
 import { computed } from 'vue'
 import type { ProposalState } from './types'
 

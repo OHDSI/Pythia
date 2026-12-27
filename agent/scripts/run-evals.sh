@@ -1,25 +1,11 @@
 #!/usr/bin/env bash
-# Run the pythia eve evals against the live docker-compose stack.
-#
-# Two model paths, configured separately:
-#   - agent under eval: BAO_AGENT_MODEL (compose -> TREX_AGENTS_DEFAULT_MODEL);
-#     set BAO_AGENT_MODEL=us.anthropic.claude-sonnet-4-6 in .env before
-#     `docker compose up` for a Sonnet 4.6 eval run.
-#   - judge (this process): AWS_BEARER_TOKEN_BEDROCK + AWS_REGION, loaded from
-#     the repo-root .env below.
+# The agent uses the Compose model settings. The separate Bedrock judge reads
+# AWS_BEARER_TOKEN_BEDROCK and AWS_REGION from the root .env.
 set -euo pipefail
 cd "$(dirname "$0")/../plugin"
 
-# eve's eval CLI verifies that the target agent's /eve/v1/info name matches the
-# name of the directory it's invoked from (its package.json `name`, scope-
-# stripped, else the dir basename — see eve/dist/src/evals/{target,cli/eval}.js).
-# Our published plugin package is @ohdsi/pythia-agent (-> "pythia-agent") but the
-# agent mounts/report its name as "pythia" (scope + trex.agents[0].name, hard-
-# wired into trex's /WebAPI/trex/pythia proxy). Those two names are both fixed
-# and legitimately differ, so we run eve from a tiny eval-project root named
-# "pythia" (eval-root/package.json) that symlinks the shared evals/ + .eve/.
-# This keeps the eval sources at plugin/evals and artifacts at plugin/.eve
-# (what CI uploads) untouched.
+# Eve expects the mounted agent name (pythia) rather than the package name
+# (pythia-agent). The eval-root symlinks keep reports in plugin/.eve.
 EVAL_ROOT="eval-root"
 mkdir -p .eve
 
@@ -28,13 +14,8 @@ set -a
 [ -f ../../.env ] && . ../../.env
 set +a
 
-# Route. The agent is reachable only through WebAPI (/WebAPI/trex/pythia), and
-# WebAPI wants a signed-in user, which eve cannot supply: it sends no
-# Authorization header. So the default is a local sidecar that logs in to
-# WebAPI once and adds the bearer to every request eve makes. The agent then
-# runs as that WebAPI user, the same way it does for someone in the browser.
-#
-# Set PYTHIA_EVAL_URL to point eve straight at a URL that needs no login.
+# Eve sends no Authorization header. The local proxy adds the WebAPI user's bearer token
+# unless PYTHIA_EVAL_URL selects a direct endpoint.
 URL="${PYTHIA_EVAL_URL:-}"
 
 if [ -n "$URL" ]; then

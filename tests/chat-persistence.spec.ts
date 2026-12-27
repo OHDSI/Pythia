@@ -3,10 +3,6 @@ import { nextTick } from 'vue'
 import type { UIMessage } from 'ai'
 import { getChatInstance, PERSIST_INTERVAL_MS, activeSessionId } from '../src/chat-session'
 
-// Persisting copies the whole conversation into localStorage. It used to run
-// on every streamed chunk, which crashed the tab in long sessions; it now runs
-// at most once per PERSIST_INTERVAL_MS and when the page goes away.
-
 const sessionWrites = (spy: ReturnType<typeof vi.spyOn>) =>
   spy.mock.calls.filter(([key]) => String(key).startsWith('cohort-agent-plugin.session.v1.'))
 

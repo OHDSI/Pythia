@@ -4,11 +4,7 @@ import { PROPOSAL_TOOLS } from './checks'
 import { ChatTrace, decisionOf } from './trace'
 import { WebApi, type CohortExpression, type CohortSummary } from './webapi'
 
-// Shared setup for the e2e scenarios: a WebAPI client, and `build(prompt)`,
-// which runs one full Pythia session in ATLAS and returns the cohort it saved
-// together with the recorded conversation. Every cohort created during a test
-// (by Pythia or by the test itself) is deleted afterwards unless
-// PYTHIA_E2E_KEEP is set; its definition is attached to the report first.
+// Attach saved definitions before cleanup. PYTHIA_E2E_KEEP retains test cohorts.
 
 export interface Built {
   cohort: (CohortSummary & { expr: CohortExpression }) | undefined

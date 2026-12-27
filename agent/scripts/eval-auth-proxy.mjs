@@ -1,10 +1,5 @@
 #!/usr/bin/env node
-// Local sidecar proxy for `run-evals.sh`.
-//
-// The agent is reachable only through WebAPI (/WebAPI/trex/pythia), which
-// requires a signed-in user. `eve eval --url` sends no Authorization header,
-// so this forwards eve's requests there with the WebAPI bearer run-evals.sh
-// obtained by logging in.
+// Eve omits Authorization. Forward requests with the bearer obtained by run-evals.sh.
 import http from "node:http";
 
 const PORT = Number(process.env.EVAL_PROXY_PORT || 8901);

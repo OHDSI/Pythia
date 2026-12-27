@@ -53,11 +53,7 @@
   [index]
   (into {} (map (juxt :id identity)) index))
 
-;; Every query word must appear in a phenotype, so a word that describes the
-;; request rather than the condition ("type 2 diabetes cohort") used to empty the
-;; result. Those words are dropped. Abbreviations ("T2DM") are the model's job:
-;; the tool asks for the full condition name and, when the library returns
-;; nothing, to retry with the full name or a synonym.
+;; Use condition terms for matching because every query word is required.
 
 ;; "type" is not here: it carries the meaning in "type 2".
 (def ^:private filler-words

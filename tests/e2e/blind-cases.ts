@@ -24,12 +24,8 @@ export const BLIND: BlindCase[] = [
   { id: 417, name: 'Gastrointestinal hemorrhage', ask: 'patients with gastrointestinal hemorrhage, counting every occurrence',
     covers: ['condition entry'], minRecall: 1, minPrecision: 0.5, minPersonJaccard: 0.8 },
 
-  // Entry logic, time windows and exit strategies, 1,709 / 430 / 1,015 / 121
-  // persons on Eunomia. Scored three ways: episodes (start and end dates, which
-  // these rules move far more than they move who qualifies), and the logic of
-  // the definition itself (logic.ts), because on Eunomia most rules leave no
-  // trace in the data: without its washout, 1186 generates the very same
-  // episodes, and 1263 without the asthma exclusion differs by four people.
+  // Check logic as well as episodes. Removing the washout from 1186 leaves Eunomia
+  // episodes unchanged.
   { id: 1182, name: 'Opioid exposure', covers: ['drug entry', 'continuous-exposure exit'],
     ask: 'episodes of opioid use: an episode starts at an exposure to any opioid and lasts while the patient ' +
       'keeps taking opioids, allowing gaps of up to 30 days between exposures',

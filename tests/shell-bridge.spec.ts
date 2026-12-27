@@ -2,11 +2,6 @@ import { describe, it, expect, vi } from 'vitest'
 import { getShellContext, applyProposal, rejectProposal, notify } from '../src/shell-bridge'
 import type { MessageBus } from '../src/main'
 
-// The CIRCE translation (proposalFromToolCall and its helpers) moved to
-// ATLAS's translateCapability (Task A3/A5) — that coverage now lives in
-// ATLAS's translate.spec.ts. This file covers what's left in shell-bridge.ts:
-// the thin bus-plumbing helpers used directly by ChatPanel.vue.
-
 describe('getShellContext', () => {
   it('returns the app.getContext response when available', async () => {
     const bus: MessageBus = {

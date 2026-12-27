@@ -32,10 +32,7 @@
       (nil? id)
       (js/Promise.resolve {:error "id is required"})
 
-      ;; Saved artifacts are identified by a numeric id. Asked about the cohort
-      ;; being built, the model reached for id "draft", which WebAPI rejected
-      ;; with a 400 it could not act on. Say what is actually true: the thing on
-      ;; screen has no id until it is saved.
+      ;; Unsaved drafts have no numeric WebAPI ID.
       (not (re-matches #"\d+" (str/trim (str id))))
       (js/Promise.resolve
        {:error (str "id must be a saved artifact's numeric id; got " (pr-str id) ". "

@@ -21,10 +21,6 @@ export const CLIENT_SIDE_TOOLS = new Set([
   'update_incidence_rate',
   // Runs a saved analysis (the Generate button). Proposal-gated like the rest.
   'generate_analysis',
-  // The rest of the cohort model. A capability missing from this set produces
-  // no proposal card, so its tool call is never resolved — the next message
-  // then fails with AI_MissingToolResultsError and the session is dead. Keep
-  // this in lockstep with ATLAS's capability registry.
   'add_demographic_criterion',
   'set_event_limits',
   'add_qualifying_criterion',
