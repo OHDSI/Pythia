@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs'
 import { cases, expression, pin } from './library.mjs'
 
 export const protocol = JSON.parse(readFileSync(new URL('./clinical-review.json', import.meta.url)))
+// The pinned description explicitly retires 269 in favor of 362 despite its status.
+export const superseded = new Set([269])
+export const holdout = new Set(protocol.filter(r => r.split === 'holdout').map(r => r.id))
 const digest = data => createHash('sha256').update(JSON.stringify(data)).digest('hex')
 const requireText = value => typeof value === 'string' && value.trim().length > 0
 
@@ -18,7 +21,7 @@ export function approved(rows = protocol, partition = 'holdout') {
   const selected = []
   for (const row of rows) {
     const ref = cases.find(c => c.id === row.id)
-    if (ref?.status !== 'Accepted' || ref.sha256 !== row.sha256) throw Error('Ineligible reference ' + row.id)
+    if (superseded.has(row.id) || ref?.status !== 'Accepted' || ref.sha256 !== row.sha256) throw Error('Ineligible reference ' + row.id)
     expression(ref)
     if (ids.has(row.id)) throw Error('Duplicate reference')
     ids.add(row.id)
@@ -42,4 +45,13 @@ export function approved(rows = protocol, partition = 'holdout') {
     }
   }
   return selected
+}
+
+if (import.meta.main) {
+  approved()
+  for (const row of protocol) {
+    const { name, description } = cases.find(c => c.id === row.id)
+    console.log(JSON.stringify({ ...row, name, description, fingerprint: fingerprint(row),
+      reference: 'benchmark/cache/' + row.id + '.json' }))
+  }
 }

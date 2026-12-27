@@ -8,7 +8,7 @@ import { cohortEpisodes, resultsDbAvailable } from '../tests/e2e/results-db'
 import { PythiaPanel } from '../tests/e2e/pythia-driver'
 import { ChatTrace } from '../tests/e2e/trace'
 import { differences, normalize, outcomes, overlap } from './compare.mjs'
-import { expression, sample, pin } from './library.mjs'
+import { expression, selection, pin } from './library.mjs'
 import { blindCases, reusable, retiredCases, retrieval, blocked } from './tasks.mjs'
 
 const mode = process.env.BENCH_MODE
@@ -22,13 +22,14 @@ const pool = partition ? (await import('./clinical-review.mjs')).approved(undefi
 if (partition && !pool.length) throw Error('No approved cases in ' + partition)
 if (mode && !pool.length) throw Error('Choose blind, reuse or retired')
 const count = process.env.SAMPLE_SIZE === 'all' ? pool.length : Number(process.env.SAMPLE_SIZE ?? 1)
-const selected = mode ? sample(pool, count, process.env.SEED) : []
+const selected = mode ? selection(pool, count, process.env.SEED, process.env.BENCH_SUITE) : []
 for (const row of selected) {
   test(`${mode} #${row.id}`, async ({ build, api, page, sourceKey, createdCohorts }, info) => {
     if (process.env.BENCH_LIVE !== 'yes') throw Error('Live model calls require BENCH_LIVE=yes')
     if (mode === 'blind' && !process.env.COMPOSE_FILE?.includes('/blind-'))
       throw Error('Start a dedicated stack with the blind overlay first')
     const metrics: Record<string, any> = {
+      taskHash: createHash('sha256').update(JSON.stringify([row.prompt ?? row.name, row.thresholds, partition])).digest('hex'),
       id: row.id, pin, mode, sourceKey, tier: row.tier, domains: row.domains, status: row.status,
       origin: row.origin ?? 'title',
     }

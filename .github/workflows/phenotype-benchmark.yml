@@ -47,6 +47,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/benchmark-stack
+      - uses: actions/setup-java@v4
+        if: matrix.shard == 1
+        with: {distribution: temurin, java-version: "21"}
+      - run: bash benchmark/omop/run.sh
+        if: matrix.shard == 1
       - name: Replay ATLAS scenarios
         env:
           SUITE: ${{ inputs.suite || (github.event_name == 'schedule' && 'fidelity' || 'sample') }}
@@ -54,7 +59,7 @@ jobs:
           COUNT: ${{ strategy.job-total }}
         run: |
           if [ "$SUITE" = sample ]; then
-            SAMPLE_SIZE=1 npx playwright test -c benchmark/playwright.config.ts 'edits|fidelity'
+            SAMPLE_SIZE=1 npx playwright test -c benchmark/playwright.config.ts 'edits|fidelity|conversations'
           else
             npx playwright test -c benchmark/playwright.config.ts "$SUITE" --shard="$SHARD/$COUNT"
           fi

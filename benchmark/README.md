@@ -52,7 +52,7 @@ for the full matrix. Use --grep to focus on a specific change.
 
 Use disposable demo stacks only. The live suite is disabled without BENCH_MODE.
 Use `BENCH_MODE=blind SAMPLE_SIZE=all npx playwright test -c benchmark/playwright.config.ts live --list`
-to inspect the planned cases offline. Modes are reuse (1,081 active titles),
+to inspect the planned cases offline. Modes are reuse (1,080 active titles),
 retired (23 status checks) and blind (8 existing authored prompts and 120
 deduplicated description prompts). The latter are exploratory, derived from
 library prose and awaiting independent clinical review. Training exposure is
@@ -125,3 +125,44 @@ branch scorecard, retains up to 100 summary rows and fails on newly regressed
 matched cases. Missing live results must never be interpreted as a model pass.
 Only aggregate metrics are uploaded by the live workflow. The local test
 output can contain detailed traces and should stay on a disposable demo.
+
+## Comparable runs
+
+BENCH_SUITE=core selects up to 30 fixed cases per mode. Extended
+(`BENCH_SUITE=extended`) selects up to 150 including the core. These ignore
+SAMPLE_SIZE and remain subject to the request cap. Scheduled runs keep one
+fixed anchor per mode and rotate the remaining slots. The scorecard retains
+the latest result per task across gaps and reports matched attempt counts.
+The first run after the task fingerprint change starts a fresh baseline.
+
+### Review queue
+
+Run `node benchmark/clinical-review.mjs > /tmp/packets.jsonl` after preparation.
+Compare each draft prompt to the referenced expression, including time anchors,
+exclusions and exit rules. Correct ambiguous requirements before signing.
+Record two independent decisions in clinical-review.json with reviewer,
+rationale, decision (approve or reject) and the printed fingerprint. Regenerate
+packets and repeat review after any change. These prompts are pending review.
+The 21 candidates exclude 269, superseded by 362 according to its description.
+Holdout families are reserved from ordinary blind prompts. The public library
+remains available for separate retrieval and deterministic fidelity tests.
+
+### Defect review experiment
+
+Run `node benchmark/reviewer.mjs` once per experiment. Present only individual
+entries from benchmark/runs/reviewer/questions.json in fresh reviewer contexts.
+Ask for a JSON answer with the same id and path (JSON Pointer to the suspect
+field, or null for no defect). Collect an array and run
+`node benchmark/reviewer.mjs answers.json` against the matching private key.
+The randomized controls measure false alarms relative to the original.
+Detection counts any flag, localization requires the exact field. Intent prose
+can be incomplete and originals may contain flaws. Inspect errors manually
+before interpreting these exploratory results as clinical quality.
+
+For a fixed comparison supply baseline_run in the model workflow or set
+RELEASE_SCORECARD to a reference scorecard.json when running dashboard.mjs.
+Match the same models, sources, tasks, partitions, shard and repeat counts.
+Only the reference run's rows are paired. Missing, duplicate, extra or
+inconclusive attempts fail the completeness check. The existing rolling
+pass regression check still applies. Paired intervals describe observed
+cases and do not establish a release quality threshold.

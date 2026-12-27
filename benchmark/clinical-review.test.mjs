@@ -38,3 +38,17 @@ test('reject leakage, changed references, stale approvals and duplicate reviewer
   rows[1].split = 'holdout'
   assert.throws(() => approved(rows), /Family crosses/)
 })
+
+import { cases } from './library.mjs'
+import { blindCases, reusable } from './tasks.mjs'
+
+test('all eligible accepted definitions have a packet and holdouts stay out of blind sampling', () => {
+  const ids = cases.filter(c => c.status === 'Accepted' && c.id !== 269).map(c => c.id)
+  assert.deepEqual(new Set(protocol.map(c => c.id)), new Set(ids))
+  assert.ok(!reusable.some(c => c.id === 269))
+  const blind = new Set(blindCases([]).map(c => c.id))
+  for (const row of protocol.filter(c => c.split === 'holdout')) {
+    assert.ok(!blind.has(row.id))
+    assert.throws(() => blindCases([{ id: row.id }]), /Ineligible/)
+  }
+})

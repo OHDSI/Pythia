@@ -23,3 +23,16 @@ export function sample(rows, count, seed = 'pythia') {
     return { row, depth }
   }).sort((a, b) => a.depth - b.depth).slice(0, count).map(x => x.row)
 }
+
+// Freeze membership for a given pin. Retain the same anchor on daily runs
+// without increasing the configured number of attempts.
+export function selection(pool, size, seed, suite = 'sample') {
+  if (suite === 'sample') return sample(pool, size, seed)
+  if (suite === 'scheduled') {
+    if (size < 2) return sample(pool, size, seed)
+    const [anchor] = sample(pool, 1, 'core-v1')
+    return [anchor, ...sample(pool.filter(r => r.id !== anchor.id), size - 1, seed)]
+  }
+  if (!['core','extended'].includes(suite)) throw Error('Unknown suite')
+  return sample(pool, Math.min(pool.length, suite === 'core' ? 30 : 150), 'core-v1')
+}
