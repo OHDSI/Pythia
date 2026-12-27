@@ -16,3 +16,13 @@ Use a dedicated agent registration with only approved tools. Keep the ATLAS
 chat agent unchanged. The MCP client must reject ordinary chat deployments.
 Record the WebAPI and Trex image digests, agent commit, authenticated proxy
 path and client versions alongside the result for each environment.
+
+## Restricted deployment
+
+From a Pythia checkout run `node mcp/profile.mjs /tmp/pythia-headless`.
+Mount the generated directory as a separate Trex plugin alongside Pythia.
+Use a Trex build with requireSessionOwner support and a trusted auth proxy
+that replaces caller identity headers. Set BAO_HEADLESS_UPSTREAM_BASE on
+WebAPI to the internal Trex origin plus /plugins/ohdsi/pythia-headless.
+Probe the public /WebAPI/trex/pythia/headless mount before configuring a client.
+The original Pythia plugin and browser chat remain separate.
