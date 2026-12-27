@@ -8,14 +8,15 @@ test("hosted authorization, delegation and cross-user denial", async () => {
     issuer = "https://auth.example",
     exchange = issuer + "/token";
   const { privateKey, publicKey } = await generateKeyPair("ES256");
-  const sign = (sub, aud = resource, scope = "pythia:read") =>
+  const sign = (sub, aud = resource, scope = "pythia:read", expiry = "5m") =>
     new SignJWT({ scope })
       .setSubject(sub)
       .setIssuer(issuer)
       .setAudience(aud)
-      .setExpirationTime("5m")
+      .setExpirationTime(expiry)
       .setProtectedHeader({ alg: "ES256" })
       .sign(privateKey);
+  let echo = false;
   const web = hosted(
     {
       resource,
@@ -32,7 +33,9 @@ test("hosted authorization, delegation and cross-user denial", async () => {
       request: async (url, options) => {
         if (url === exchange)
           return Response.json({
-            access_token: "delegated",
+            access_token: echo
+              ? options.body.get("subject_token")
+              : "delegated",
             token_type: "Bearer",
           });
         assert.equal(options.headers.Authorization, "Bearer delegated");
@@ -64,6 +67,13 @@ test("hosted authorization, delegation and cross-user denial", async () => {
       }),
     );
   assert.equal((await post("bad")).status, 401);
+  assert.equal(
+    (await post(await sign("a", resource, "pythia:read", 1))).status,
+    401,
+  );
+  echo = true;
+  assert.equal((await post(await sign("a"))).status, 401);
+  echo = false;
   assert.equal((await post(await sign("a", "other"))).status, 401);
   assert.equal((await post(await sign("a", resource, "other"))).status, 403);
   assert.equal(

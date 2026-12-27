@@ -105,6 +105,16 @@ test("source access is checked on every operation and cannot be substituted", as
   const answer = await calls.invoke(client, "pythia_ask", args);
   assert.equal(answer.sourceKey, "DEMO");
   permitted = false;
+  await assert.rejects(calls.invoke(client, "pythia_ask", args), /denied/);
+  await assert.rejects(calls.invoke(client, "pythia_cancel", answer), /denied/);
+  await assert.rejects(
+    calls.invoke(client, "pythia_follow_up", {
+      ...args,
+      requestId: "two",
+      conversationId: answer.conversationId,
+    }),
+    /denied/,
+  );
   await assert.rejects(
     calls.invoke(client, "pythia_result", { operationId: answer.operationId }),
     /denied/,

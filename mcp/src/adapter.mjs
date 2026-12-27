@@ -43,14 +43,17 @@ export class Backend {
     }
     return res;
   }
-  async check() {
-    const info = await (await this.call("info")).json();
-    const list = info.tools?.static;
-    const allowed = [
+  allowedTools() {
+    return [
       ...tools,
       ...(this.drafts ? ["draft_cohort"] : []),
       ...(this.sourceKey ? vocabulary : []),
     ];
+  }
+  async check() {
+    const info = await (await this.call("info")).json();
+    const list = info.tools?.static;
+    const allowed = this.allowedTools();
     if (this.sourceKey) {
       const suffix = "/trex/pythia/headless/eve/v1/";
       if (
@@ -133,6 +136,11 @@ export class Backend {
           if (type === "turn.started" && data.cause?.deliveryId === op.delivery)
             op.turn = data.turnId;
           if (!op.turn || scope?.turnId !== op.turn) continue;
+          if (
+            type === "call.requested" &&
+            !this.allowedTools().includes(data.capability?.name)
+          )
+            fail("unsupported_action");
           if (
             type === "content.completed" &&
             data.phase === "reply" &&
