@@ -146,3 +146,15 @@ packets and repeat review after any change. These prompts are pending review.
 The 21 candidates exclude 269, superseded by 362 according to its description.
 Holdout families are reserved from ordinary blind prompts. The public library
 remains available for separate retrieval and deterministic fidelity tests.
+
+### Defect review experiment
+
+Run `node benchmark/reviewer.mjs` once per experiment. Present only individual
+entries from benchmark/runs/reviewer/questions.json in fresh reviewer contexts.
+Ask for a JSON answer with the same id and path (JSON Pointer to the suspect
+field, or null for no defect). Collect an array and run
+`node benchmark/reviewer.mjs answers.json` against the matching private key.
+The randomized controls measure false alarms relative to the original.
+Detection counts any flag, localization requires the exact field. Intent prose
+can be incomplete and originals may contain flaws. Inspect errors manually
+before interpreting these exploratory results as clinical quality.

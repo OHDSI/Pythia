@@ -4,7 +4,7 @@ import { differences } from './compare.mjs'
 
 // One perturbation per applicable family per definition. Restore the original
 // after each comparison to avoid copying multi-megabyte designs repeatedly.
-function* candidates(node) {
+export function* candidates(node) {
   if (!node || typeof node !== 'object') return
   if (node.InclusionRules?.length) yield ['drop-rule', node, 'InclusionRules', node.InclusionRules.slice(1)]
   if (node.CensoringCriteria?.length) yield ['drop-censoring', node, 'CensoringCriteria', []]
