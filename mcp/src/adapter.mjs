@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { tools } from "../profile.mjs";
+import { tools, vocabulary } from "../profile.mjs";
 
 const fail = (code) => {
   throw new Error(code);
 };
 export class Backend {
-  constructor(url, token, request = fetch, drafts = false) {
+  constructor(url, token, request = fetch, drafts = false, sourceKey) {
+    this.sourceKey = sourceKey;
     this.drafts = drafts;
     const base = new URL(url);
     if (
@@ -45,7 +46,34 @@ export class Backend {
   async check() {
     const info = await (await this.call("info")).json();
     const list = info.tools?.static;
-    const allowed = this.drafts ? [...tools, "draft_cohort"] : tools;
+    const allowed = [
+      ...tools,
+      ...(this.drafts ? ["draft_cohort"] : []),
+      ...(this.sourceKey ? vocabulary : []),
+    ];
+    if (this.sourceKey) {
+      const suffix = "/trex/pythia/headless/eve/v1/";
+      if (
+        !this.base.endsWith(suffix) ||
+        !/^[A-Za-z0-9_-]{1,100}$/.test(this.sourceKey)
+      )
+        fail("configuration");
+      const response = await this.request(
+        this.base.slice(0, -suffix.length) + "/source/sources",
+        {
+          headers: { Authorization: "Bearer " + this.token },
+          redirect: "error",
+          signal: AbortSignal.timeout(10000),
+        },
+      );
+      if (!response.ok) fail("denied");
+      const sources = await response.json();
+      if (
+        !Array.isArray(sources) ||
+        !sources.some((s) => s.sourceKey === this.sourceKey)
+      )
+        fail("denied");
+    }
     if (
       info.agent?.name !== "pythia-headless" ||
       info.capabilities?.ownerBoundSessions !== true ||
@@ -61,7 +89,13 @@ export class Backend {
   async start(id, message, draft) {
     const response = await this.call(
       id ? "session/" + encodeURIComponent(id) : "session",
-      { message, ...(draft ? { metadata: { draft } } : {}) },
+      {
+        message,
+        metadata: {
+          ...(draft ? { draft } : {}),
+          ...(this.sourceKey ? { sourceKey: this.sourceKey } : {}),
+        },
+      },
     );
     const data = await response.json();
     if (!data.deliveryId || !(id || data.sessionId)) fail("indeterminate");
@@ -173,6 +207,8 @@ export class Conversations {
   }
   async invoke(backend, method, args) {
     this.sweep();
+    if (args.sourceKey !== undefined && args.sourceKey !== backend.sourceKey)
+      fail("denied");
     await backend.check();
     if (["pythia_result", "pythia_cancel"].includes(method)) {
       const op = this.operations.get(args.operationId);
@@ -196,6 +232,7 @@ export class Conversations {
       method,
       args.conversationId,
       args.message,
+      backend.sourceKey,
     ]);
     const previous = this.requests.get(key);
     if (previous) {
@@ -218,6 +255,7 @@ export class Conversations {
       status: "running",
       baseRevision: s.draft?.revision ?? 0,
       cursor: 0,
+      sourceKey: backend.sourceKey,
       parts: new Map(),
     };
     this.operations.set(operationId, op);
@@ -238,9 +276,18 @@ export class Conversations {
     }
     return this.view(op);
   }
-  view({ operationId, conversationId, status, answer, code, revision }) {
+  view({
+    operationId,
+    conversationId,
+    status,
+    answer,
+    code,
+    sourceKey,
+    revision,
+  }) {
     return {
       schemaVersion: 1,
+      ...(sourceKey ? { sourceKey } : {}),
       ...(revision ? { revision } : {}),
       operationId,
       conversationId,

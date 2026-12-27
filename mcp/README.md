@@ -107,3 +107,15 @@ Run `npm test` with ATLAS_DRAFT set to compare the engine to the captured
 synthetic Trex stream. After `python3 benchmark/prepare.py` at the repo root,
 run `node test/phenotype-matrix.mjs` from mcp to check the observation
 window change and input immutability against the full pinned library.
+
+## Optional vocabulary source
+
+To enable search_concepts and validate_circe, set PYTHIA_SOURCE to one
+authorized WebAPI source key during profile generation and CLI startup
+(or set sourceKey in the HTTP configuration). The user must retain access
+through /source/sources for every operation. The agent wrapper also checks
+the pinned source and the caller's own WebAPI bearer. The optional sourceKey
+on pythia_ask cannot override this choice. Use a separate deployment for a
+different source. The default reference profile has no vocabulary tools.
+Clinical or patient-level tools remain excluded. Draft export only reports
+schema validation even when the agent separately invokes validate_circe.

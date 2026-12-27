@@ -134,6 +134,7 @@ export function hosted(config, { request = fetch, keys } = {}) {
         auth.access_token,
         request,
         config.drafts === true,
+        config.sourceKey,
       );
       const handler = createMcpHandler(() => server(backend, user.state));
       const response = await handler.fetch(req);

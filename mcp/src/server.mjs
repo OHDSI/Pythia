@@ -7,6 +7,7 @@ const turn = {
 };
 const output = z.strictObject({
   schemaVersion: z.literal(1),
+  sourceKey: z.string().optional(),
   revision: z.number().optional(),
   operationId: id,
   conversationId: id,
@@ -41,7 +42,15 @@ export function server(backend, state) {
   for (const [name, [description, shape]] of Object.entries(definitions)) {
     mcp.registerTool(
       name,
-      { description, inputSchema: z.strictObject(shape), outputSchema: output },
+      {
+        description,
+        inputSchema: z.strictObject(
+          name === "pythia_ask" && backend.sourceKey
+            ? { ...shape, sourceKey: z.literal(backend.sourceKey).optional() }
+            : shape,
+        ),
+        outputSchema: output,
+      },
       async (input) => {
         try {
           if (input.message && Buffer.byteLength(input.message) > 8192)

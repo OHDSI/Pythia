@@ -71,3 +71,42 @@ test("serializes a conversation and confirms cancellation from terminal event", 
   await new Promise((r) => setTimeout(r, 20));
   assert.equal((await c.invoke(b, "pythia_result", first)).status, "cancelled");
 });
+test("source access is checked on every operation and cannot be substituted", async () => {
+  let permitted = true;
+  const client = new Backend(
+    "https://test.example/WebAPI/trex/pythia/headless",
+    "fixture",
+    async (url, opts) => {
+      if (url.endsWith("/source/sources"))
+        return Response.json(permitted ? [{ sourceKey: "DEMO" }] : []);
+      if (url.endsWith("/info")) {
+        const data = info();
+        for (const name of ["search_concepts", "validate_circe"])
+          data.tools.static.push({ name, hasExecute: true });
+        return Response.json(data);
+      }
+      if (opts.body) {
+        assert.equal(JSON.parse(opts.body).metadata.sourceKey, "DEMO");
+        return Response.json({ sessionId: "s", deliveryId: "delivery_a" });
+      }
+      return new Response(lines(), {
+        headers: { "x-eve-stream-version": "27" },
+      });
+    },
+    false,
+    "DEMO",
+  );
+  const calls = new Conversations();
+  const args = { message: "query", requestId: "one" };
+  await assert.rejects(
+    calls.invoke(client, "pythia_ask", { ...args, sourceKey: "OTHER" }),
+    /denied/,
+  );
+  const answer = await calls.invoke(client, "pythia_ask", args);
+  assert.equal(answer.sourceKey, "DEMO");
+  permitted = false;
+  await assert.rejects(
+    calls.invoke(client, "pythia_result", { operationId: answer.operationId }),
+    /denied/,
+  );
+});
