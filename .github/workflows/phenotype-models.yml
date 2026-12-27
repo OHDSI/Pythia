@@ -4,6 +4,9 @@ on:
     - cron: '17 4 * * *'
   workflow_dispatch:
     inputs:
+      baseline_run:
+        description: Optional fixed release run ID with identical attempts
+        required: false
       mode:
         type: choice
         options: [blind, reuse, retired]
@@ -118,12 +121,18 @@ jobs:
       - name: Compare with the latest completed scorecard on this branch
         env:
           REQUIRE_LIVE_RESULTS: 'yes'
+          BASELINE: ${{ inputs.baseline_run }}
           GH_TOKEN: ${{ github.token }}
         run: |
           prior=$(gh run list --workflow phenotype-models.yml --branch "$GITHUB_REF_NAME" --status completed --limit 10 --json databaseId --jq '.[].databaseId')
           for id in $prior; do
             if gh run download "$id" -n phenotype-dashboard -D previous; then break; fi
           done
+          if [[ -n "$BASELINE" ]]; then
+            [[ "$BASELINE" =~ ^[0-9]+$ ]]
+            gh run download "$BASELINE" -n phenotype-dashboard -D release
+            export RELEASE_SCORECARD=release/scorecard.json
+          fi
           args=()
           if [ -f previous/scorecard.json ]; then args+=(previous/scorecard.json); fi
           node benchmark/dashboard.mjs benchmark/runs "${args[@]}"

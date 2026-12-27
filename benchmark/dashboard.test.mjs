@@ -22,3 +22,20 @@ test('remember the last comparable run across gaps and separate changed tasks', 
   assert.equal(report([failed], {}, skipped).regressions, 1)
   assert.equal(report([{ ...failed, taskHash:'v2' }], {}, skipped).matched, 0)
 })
+
+test('release evidence requires the exact set and clusters repeats by case', () => {
+  const row = { mode:'blind', model:'A', id:1, run:'a', commit:'c', domains:[], outcome:'passed',
+    durationMs: 250, estimatedUsd: 0.01 }
+  const rows = [row, {...row, repetition:1}, {...row, id:2, estimatedUsd:null}]
+  const current = rows.map(r => r.id === 1 ? {...r, outcome:'failed'} : r)
+  const result = report(current, {}, {}, {rows}).release
+  assert.equal(result.complete, true)
+  const [g] = result.groups
+  assert.equal(g.delta, -.5)
+  assert.deepEqual(g.interval, [-1,0])
+  assert.equal(g.usd.n, 2)
+  assert.equal(g.seconds.p95, .25)
+  assert.equal(report(current.slice(1), {}, {}, {rows}).release.missing, 1)
+  assert.equal(report([{...row, outcome:'skipped'}], {}, {}, {rows:[row]}).release.complete, false)
+  assert.throws(() => report([row,row], {}, {}, {rows}))
+})

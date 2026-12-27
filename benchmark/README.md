@@ -158,3 +158,11 @@ The randomized controls measure false alarms relative to the original.
 Detection counts any flag, localization requires the exact field. Intent prose
 can be incomplete and originals may contain flaws. Inspect errors manually
 before interpreting these exploratory results as clinical quality.
+
+For a fixed comparison supply baseline_run in the model workflow or set
+RELEASE_SCORECARD to a reference scorecard.json when running dashboard.mjs.
+Match the same models, sources, tasks, partitions, shard and repeat counts.
+Only the reference run's rows are paired. Missing, duplicate, extra or
+inconclusive attempts fail the completeness check. The existing rolling
+pass regression check still applies. Paired intervals describe observed
+cases and do not establish a release quality threshold.
