@@ -68,3 +68,51 @@ test("cannot close or evict a running turn", async () => {
   assert.equal(state.requests.size, 0);
   assert.equal(state.sessions.size, 1);
 });
+
+test("shared budget covers background work and reports only operational fields", async () => {
+  const budget = { active: 0, limit: 1 };
+  const events = [];
+  const a = new Conversations({
+    budget,
+    wait: 1,
+    observe: (e) => events.push(e),
+  });
+  const b = new Conversations({ budget });
+  let complete;
+  const backend = {
+    check: async () => {},
+    start: async () => ({ session: "private" }),
+    read: () =>
+      new Promise((resolve) => {
+        complete = resolve;
+      }),
+  };
+  const input = { requestId: "private", message: "private" };
+  const turn = await a.invoke(backend, "pythia_ask", input);
+  assert.equal(turn.status, "running");
+  await assert.rejects(b.invoke(backend, "pythia_ask", input), /capacity/);
+  complete({ status: "completed", answer: "private" });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(budget.active, 0);
+  assert.equal(events.length, 1);
+  assert.deepEqual(Object.keys(events[0]).sort(), [
+    "active",
+    "code",
+    "durationMs",
+    "status",
+  ]);
+  assert.ok(!JSON.stringify(events).includes("private"));
+  const next = await b.invoke(
+    {
+      ...backend,
+      read: async () => {
+        throw Error("upstream");
+      },
+      cancel: async () => {},
+    },
+    "pythia_ask",
+    input,
+  );
+  assert.equal(next.status, "failed");
+  assert.equal(budget.active, 0);
+});

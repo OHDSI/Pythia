@@ -198,8 +198,10 @@ export class Conversations {
     timeout = 120000,
     ttl = 1800000,
     poll = 700,
+    budget = { active: 0, limit: 8 },
+    observe = () => {},
   } = {}) {
-    Object.assign(this, { wait, timeout, ttl, poll });
+    Object.assign(this, { wait, timeout, ttl, poll, budget, observe });
     this.sessions = new Map();
     this.operations = new Map();
     this.requests = new Map();
@@ -284,7 +286,9 @@ export class Conversations {
         : this.sessions.get(conversationId);
     if (!s || s.closed) fail("unknown_conversation");
     if (s.active) fail("busy");
+    if (this.budget.active >= this.budget.limit) fail("capacity");
     this.reserve();
+    this.budget.active++;
     const operationId = randomUUID();
     const op = {
       conversationId,
@@ -336,7 +340,8 @@ export class Conversations {
     };
   }
   async run(backend, s, op, message, receipt) {
-    const deadline = Date.now() + this.timeout;
+    const started = Date.now();
+    const deadline = started + this.timeout;
     try {
       Object.assign(op, await backend.start(s.id, message, s.draft));
       s.id = op.session;
@@ -372,6 +377,17 @@ export class Conversations {
       delete op.draft;
       s.last = op.finished = receipt.finished = Date.now();
       s.active = false;
+      this.budget.active--;
+      try {
+        this.observe({
+          status: op.status,
+          code: op.code,
+          durationMs: op.finished - started,
+          active: this.budget.active,
+        });
+      } catch {
+        // Metrics must not affect delivery.
+      }
     }
   }
 }
