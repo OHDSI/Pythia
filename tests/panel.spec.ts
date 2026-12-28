@@ -381,3 +381,17 @@ it('resolves pending questions and proposals when a typed reply replaces a decis
   expect(proposals.value.a.status).toBe('dismissed')
   expect(chat.sendMessage).toHaveBeenCalledWith({ parts: [text('Change the window')] })
 })
+
+it('refreshes the active source before sending an option answer', async () => {
+  const { w, bus } = await panel()
+  expect(sessionSourceKey.value).toBe('EUNOMIA')
+  chat.messages = [{ id: 'm', role: 'assistant', parts: [text('Which?'), { ...tool('q'), type: 'tool-ask_user' }] }]
+  asks.value = { q: { ...question, groupId: 'm' } }
+  await nextTick()
+  bus.request.mockResolvedValue({ sourceKey: 'OTHER', routeContext: { routeName: 'cohort-edit', routeParams: { id: 72 } } })
+  await w.get('.option').trigger('click')
+  await flushPromises()
+  expect(chat.sendMessage).toHaveBeenCalledWith({ text: 'Adults' })
+  expect(sessionSourceKey.value).toBe('OTHER')
+  w.unmount()
+})

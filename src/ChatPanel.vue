@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTurn } from './use-turn'
 import { computed, onMounted, onBeforeUnmount, ref, watch, nextTick } from 'vue'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
@@ -16,8 +17,6 @@ import {
   autoApproveProposals,
   clearCurrentSession,
   continueChat,
-  clearAutoSendSuppression,
-  isAutoSendArmed,
   deleteChatSession,
   dismissPendingProposals,
   getChatInstance,
@@ -26,7 +25,6 @@ import {
   proposals,
   resolveProposal,
   sessionIndex,
-  captureProposalContext,
   sessionRouteContext,
   sessionSourceKey,
   sessionToken,
@@ -192,9 +190,11 @@ function onDrop(e: DragEvent) {
   addFiles(Array.from(e.dataTransfer?.files ?? []))
 }
 
-const preparing = ref(false)
-const sendNotice = ref('')
-let draftVersion = 0
+const turn = useTurn(
+  async () => props.study ? { sourceKey: null, cohort: null } : getShellContext(props.messageBus),
+  () => isStreaming.value,
+)
+const { preparing, sendNotice } = turn
 const canSend = computed(() =>
   !preparing.value && !applyingProposal.value &&
   !isReadingAttachments.value &&
@@ -568,15 +568,7 @@ async function send(text: string) {
     ...attached.flatMap(a => (a.part ? [a.part] : [])),
     ...(trimmed ? [{ type: 'text' as const, text: trimmed }] : []),
   ]
-  await withSendSlot(async version => {
-    const ctx = props.study ? { sourceKey: null, cohort: null } : await getShellContext(props.messageBus)
-    if (!await waitForSendSlot(version) || version !== draftVersion) return
-    // Complete unresolved tool calls before sending a typed reply.
-    await dismissPendingProposals(chat)
-    if (!await waitForSendSlot(version) || version !== draftVersion) return
-    captureProposalContext(ctx)
-    sessionSourceKey.value = ctx.sourceKey
-    sessionRouteContext.value = ctx.routeContext ?? null
+  await turn.run(() => {
     for (const a of Object.values(asks.value)) {
       if (a.status === 'pending') {
         a.status = 'answered'
@@ -588,57 +580,23 @@ async function send(text: string) {
     inputText.value = ''
     maxStepsReached.value = false
     void chat.sendMessage({ parts })
-  })
-}
-
-// Keep drafts and questions intact until the SDK can accept the next turn.
-// A clear or switch invalidates even a pending A → B → A lookup.
-async function withSendSlot(action: (version: number) => Promise<void>) {
-  if (preparing.value) return
-  const version = draftVersion
-  preparing.value = true
-  sendNotice.value = ''
-  try {
-    if (await waitForSendSlot(version) && version === draftVersion) await action(version)
-  } finally {
-    if (version === draftVersion) {
-      clearAutoSendSuppression()
-      preparing.value = false
-    }
-  }
-}
-
-async function waitForSendSlot(version: number) {
-  const deadline = Date.now() + 30000
-  while (isStreaming.value || isAutoSendArmed() || applyingProposal.value) {
-    if (version !== draftVersion) return false
-    if (Date.now() >= deadline) {
-      sendNotice.value = 'Still waiting for the previous request. Please try again when it finishes.'
-      return false
-    }
-    await new Promise(r => setTimeout(r, 100))
-  }
-  return version === draftVersion
+  }, () => dismissPendingProposals(chat))
 }
 
 async function onAnswer(askId: string, answer: { id?: string; label: string }) {
   const a = asks.value[askId]
   if (!a || a.status !== 'pending') return
-  await withSendSlot(async () => {
-    if (asks.value[askId] !== a || a.status !== 'pending') return
+  await turn.run(() => {
     a.status = 'answered'
     a.chosen = answer
     maxStepsReached.value = false
     void chat.sendMessage({ text: answer.label })
-  })
+  }, () => dismissPendingProposals(chat), () => asks.value[askId] === a && a.status === 'pending')
 }
 
 watch(activeSessionId, resetDraft, { flush: 'sync' })
 function resetDraft() {
-  draftVersion++
-  preparing.value = false
-  sendNotice.value = ''
-  clearAutoSendSuppression()
+  turn.invalidate()
   inputText.value = ''
   pendingAttachments.value = []
   attachmentErrors.value = []
@@ -660,14 +618,7 @@ function onNewChat() {
 }
 
 async function onContinue() {
-  await withSendSlot(async version => {
-    const ctx = props.study ? { sourceKey: null, cohort: null } : await getShellContext(props.messageBus)
-    if (!await waitForSendSlot(version) || version !== draftVersion) return
-    captureProposalContext(ctx)
-    sessionSourceKey.value = ctx.sourceKey
-    sessionRouteContext.value = ctx.routeContext ?? null
-    continueChat()
-  })
+  await turn.run(continueChat)
 }
 
 function onSwitchSession(id: string) {
@@ -942,9 +893,9 @@ onMounted(async () => {
   })
   overlayPanel = findOverlayPanel()
   loadSavedSize()
-  const version = draftVersion
+  const version = turn.version()
   const ctx = props.study ? { sourceKey: null, cohort: null } : await getShellContext(props.messageBus)
-  if (version !== draftVersion) return
+  if (version !== turn.version()) return
   sessionSourceKey.value = ctx.sourceKey
   sessionRouteContext.value = ctx.routeContext ?? null
 })
