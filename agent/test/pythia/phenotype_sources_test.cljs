@@ -23,9 +23,7 @@
 (deftest ohdsi-library-ranks-and-shapes
   (let [hits (ps/rank-ohdsi-library fake-index "type 2 diabetes" 5)
         top  (first hits)]
-    ;; only the two "type 2 diabetes" entries match; hypertension filtered out
-    (is (= 2 (count hits)))
-    ;; Accepted ranks ahead of Withdrawn (JVM status-rank sort)
+    (is (= [10] (mapv :id hits)))
     (is (= 10 (:id top)))
     (is (= "ohdsi-library" (:source top)))
     (is (= :omop-cohort (:kind top)))
@@ -39,8 +37,7 @@
     (is (= [{:id 1 :name "T2DM" :n-items 5}] (:concept-sets (:circe-summary top))))
     ;; GitHub human URL built from id (main/inst/cohorts), per JVM
     (is (re-find #"github.com/OHDSI/PhenotypeLibrary/blob/main/inst/cohorts/10.json" (:url top)))
-    ;; second hit is the withdrawn one
-    (is (= 11 (:id (second hits))))))
+    (is (ps/retired? {:id 269 :status "Accepted"}))))
 
 (deftest ohdsi-library-no-match-empty
   (is (= [] (ps/rank-ohdsi-library fake-index "leukemia" 5))))

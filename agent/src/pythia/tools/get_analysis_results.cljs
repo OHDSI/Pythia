@@ -47,7 +47,7 @@
   "Newest completed execution on the requested source only."
   [execs source-key]
   (->> (when (sequential? execs) execs)
-       (filter #(and (= source-key (:sourceKey %)) (= "COMPLETED" (:status %))))
+       (filter #(and (= source-key (:sourceKey %)) (sources/completed? %)))
        (sort-by :id)
        last))
 
@@ -104,10 +104,7 @@
   [cohort-id source-key key-by-id auth]
   (-> (webapi/request "GET" (str "/cohortdefinition/" cohort-id "/info") {:auth auth})
       (.then (fn [info]
-               (some #(when (and (not (false? (:isValid %))) (= "COMPLETE" (:status %))
-                                 (= source-key (get key-by-id (get-in % [:id :sourceId]))))
-                        (:personCount %))
-                     (when (sequential? info) info))))))
+               (:personCount (sources/generation-on info source-key key-by-id))))))
 
 ;; ------------------------------------------------------- characterization ---
 
@@ -241,7 +238,7 @@
       (seq strata) (assoc :strata (mapv #(assoc (row %) :stratum (or (:name %) (:id %))) strata)))))
 
 (defn- ir-execution [info source-key key-by-id]
-  (some #(when (and (= "COMPLETE" (:status %))
+  (some #(when (and (sources/completed? %)
                     (= source-key (get key-by-id (get-in % [:id :sourceId])))) %)
         (map :executionInfo (when (sequential? info) info))))
 
@@ -414,7 +411,7 @@
 (defn run [args ctx]
   (-> (read-analysis args ctx)
       (.catch (fn [err]
-                (or (ex-data err) {:error "Unable to read analysis results."})))))
+                (if (:error (ex-data err)) (ex-data err) (webapi/failure err))))))
 
 (def tool
   {:name "get_analysis_results"

@@ -174,11 +174,15 @@
 
 (deftest sa-sequential-attrition-from-treemap
   (async done
-    (let [[recorded restore] (mock-request! (fn [_ _ _] inclusion-report))]
+    (let [[recorded restore] (mock-request! (fn [_ path _]
+                                                     (case path
+                                                       "/cohortdefinition/4/info" [{:sourceKey "EUNOMIA" :status "COMPLETED"}]
+                                                       "/source/sources" []
+                                                       inclusion-report)))]
       (-> ((:run sa/tool) {:cohortId 4} {:auth "t" :source-key "EUNOMIA"})
           (.then (fn [out]
-                   (is (= "/cohortdefinition/4/report/EUNOMIA/inclusion" (:path (first @recorded))))
-                   (is (= {:mode 1} (get-in (first @recorded) [:opts :query])))
+                   (is (= "/cohortdefinition/4/report/EUNOMIA/inclusion" (:path (last @recorded))))
+                   (is (= {:mode 1} (get-in (last @recorded) [:opts :query])))
                    (is (= "persons" (:counting out)))
                    (is (= [1000 440 40] (mapv :remaining-after-rule (:rules out))))
                    (is (= [1000 500 900] (mapv :satisfying-on-its-own (:rules out))))
@@ -189,10 +193,14 @@
 
 (deftest sa-event-mode
   (async done
-    (let [[recorded restore] (mock-request! (fn [_ _ _] inclusion-report))]
+    (let [[recorded restore] (mock-request! (fn [_ path _]
+                                                     (case path
+                                                       "/cohortdefinition/4/info" [{:sourceKey "EUNOMIA" :status "COMPLETED"}]
+                                                       "/source/sources" []
+                                                       inclusion-report)))]
       (-> ((:run sa/tool) {:cohortId 4 :mode "event"} {:source-key "EUNOMIA"})
           (.then (fn [out]
-                   (is (= {:mode 0} (get-in (first @recorded) [:opts :query])))
+                   (is (= {:mode 0} (get-in (last @recorded) [:opts :query])))
                    (is (= "events" (:counting out)))
                    (restore) (done)))))))
 

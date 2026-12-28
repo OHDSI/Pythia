@@ -4,7 +4,9 @@ import { cases, expression, pin } from './library.mjs'
 
 export const protocol = JSON.parse(readFileSync(new URL('./clinical-review.json', import.meta.url)))
 // The pinned description explicitly retires 269 in favor of 362 despite its status.
-export const superseded = new Set([269])
+export const superseded = new Set(Object.keys(JSON.parse(readFileSync(
+  new URL('../agent/resources/phenotype-library/replacements.json', import.meta.url)
+))).map(Number))
 export const holdout = new Set(protocol.filter(r => r.split === 'holdout').map(r => r.id))
 const digest = data => createHash('sha256').update(JSON.stringify(data)).digest('hex')
 const requireText = value => typeof value === 'string' && value.trim().length > 0

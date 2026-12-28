@@ -18,18 +18,11 @@
         (string? raw) (let [n (js/parseInt (str/trim raw) 10)] (when-not (js/isNaN n) n))
         :else nil))
 
-(defn- info-source-key
-  "WebAPI 3 names the source only by id ({:id {:sourceId}}); older shapes carry the key."
-  [entry key-by-id]
-  (or (:sourceKey entry)
-      (get-in entry [:source :sourceKey])
-      (get key-by-id (get-in entry [:id :sourceId]))))
-
 (defn- summarize-info [info source-key key-by-id]
   (let [arr (when (sequential? info) info)
-        match (some #(when (= source-key (info-source-key % key-by-id)) %) arr)]
+        match (some #(when (= source-key (sources/source-of % key-by-id)) %) arr)]
     (when match
-      {:source-key (info-source-key match key-by-id)
+      {:source-key (sources/source-of match key-by-id)
        :valid (:isValid match)
        :status (or (:status match) (:executionStatus match))
        :start-time (or (:startTime match) (:startDate match))
@@ -47,7 +40,7 @@
     (if (nil? cohort-id)
       (js/Promise.resolve {:error "cohortId is required (numeric)"})
       (-> (js/Promise.all
-           #js [(webapi/request "GET" (str "/cohortdefinition/" cohort-id "/info") {:auth auth})
+           #js [(webapi/request "GET" (str "/cohortdefinition/" cohort-id "/info") {:auth auth :required true})
                 (sources/key-by-id auth)])
           (.then
            (fn [[info key-by-id]]
@@ -58,7 +51,7 @@
 
                  (nil? summary)
                  {:cohortId cohort-id :note (str "no generation found for source " source-key)
-                  :sources (mapv #(info-source-key % key-by-id) info)}
+                  :sources (mapv #(sources/source-of % key-by-id) info)}
 
                  (false? (:valid summary))
                  {:cohortId cohort-id :sourceKey source-key
@@ -81,8 +74,7 @@
                     "Generation succeeded but person-count is very low (< 10). Check inclusion rule attrition with summarise_attrition and review entry-event narrowness."
                     :else
                     "Generation completed. Compare person-count to expected prevalence; call summarise_attrition to inspect inclusion-rule drop-offs.")}))))
-          (.catch (fn [e]
-                    {:error (str "WebAPI request failed: " (or (.-message e) e))}))))))
+          (.catch webapi/failure)))))
 
 (def tool
   {:name "get_cohort_generation_summary"

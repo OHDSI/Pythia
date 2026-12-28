@@ -59,7 +59,10 @@
                                  :tag library-tag
                                  :name (:name meta)
                                  :description (:description meta)
-                                 :status (:status meta)
+                                 :status (if (contains? ps/replacements (str id)) "Deprecated" (:status meta))
+                                 :replacementId (get ps/replacements (str id))
+                                 :warning (when (ps/retired? meta)
+                                            "Historical reference only. Do not recommend for a new study.")
                                  :tags (:tags meta)
                                  :summary (when meta (select-keys meta summary-keys))
                                  :body body
