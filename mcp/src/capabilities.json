@@ -1,0 +1,135 @@
+{
+  "proposals": {
+    "execution": "browser",
+    "result": "proposal",
+    "requires": "approval",
+    "patientData": false,
+    "headless": "none",
+    "tools": [
+      "add_criterion",
+      "add_criteria",
+      "set_entry_event",
+      "set_observation_window",
+      "add_exit_criterion",
+      "set_censor_event",
+      "add_inclusion_rule",
+      "save_cohort",
+      "create_standalone_concept_set",
+      "create_feature_analysis",
+      "create_characterization",
+      "create_pathway",
+      "create_incidence_rate",
+      "update_concept_set",
+      "update_feature_analysis",
+      "update_characterization",
+      "update_pathway",
+      "update_incidence_rate",
+      "generate_analysis",
+      "add_demographic_criterion",
+      "set_event_limits",
+      "add_qualifying_criterion",
+      "set_censor_window",
+      "set_era_collapse",
+      "use_concept_set",
+      "remove_inclusion_rule",
+      "remove_entry_event",
+      "set_cohort_expression",
+      "edit_cohort_expression"
+    ]
+  },
+  "interaction": {
+    "execution": "browser",
+    "result": "interaction",
+    "requires": "session",
+    "patientData": false,
+    "headless": "none",
+    "tools": ["ask_user", "create_plan", "navigate_to", "update_plan_step"]
+  },
+  "reference": {
+    "execution": "server",
+    "result": "reference",
+    "requires": "public",
+    "patientData": false,
+    "headless": "reference",
+    "tools": [
+      "search_phenotypes",
+      "get_reference_phenotype",
+      "phenotype_patterns",
+      "search_ohdsi_book"
+    ]
+  },
+  "vocabulary": {
+    "execution": "server",
+    "result": "validation",
+    "requires": "source",
+    "patientData": false,
+    "headless": "source",
+    "tools": ["search_concepts", "validate_circe"]
+  },
+  "patient": {
+    "execution": "server",
+    "result": "patient",
+    "requires": "patient",
+    "patientData": true,
+    "headless": "none",
+    "tools": ["get_person_profile", "get_cohort_samples"]
+  },
+  "aggregate": {
+    "execution": "server",
+    "result": "aggregate",
+    "requires": "source",
+    "patientData": false,
+    "headless": "none",
+    "tools": [
+      "get_analysis_results",
+      "get_cohort_generation_summary",
+      "get_cohort_overlap",
+      "summarise_attrition"
+    ]
+  },
+  "artifacts": {
+    "execution": "server",
+    "result": "artifact",
+    "requires": "workspace",
+    "patientData": false,
+    "headless": "none",
+    "tools": [
+      "get_artifact",
+      "search_existing_characterizations",
+      "search_existing_cohorts",
+      "search_existing_concept_sets",
+      "search_existing_feature_analyses",
+      "search_existing_incidence_rates",
+      "search_existing_pathways"
+    ]
+  },
+  "review": {
+    "execution": "server",
+    "result": "advice",
+    "requires": "session",
+    "patientData": false,
+    "headless": "none",
+    "tools": [
+      "draft_concept_set_spec",
+      "review_artifact",
+      "review_plan",
+      "select_plan_template"
+    ]
+  },
+  "mapping": {
+    "execution": "server",
+    "result": "mapping",
+    "requires": "source",
+    "patientData": false,
+    "headless": "none",
+    "tools": ["verify_concept_mapping"]
+  },
+  "external": {
+    "execution": "server",
+    "result": "search",
+    "requires": "external",
+    "patientData": false,
+    "headless": "none",
+    "tools": ["web_search", "search_ohdsi_studies"]
+  }
+}
