@@ -153,17 +153,13 @@ export interface ProposalState {
   args: ProposalArgs
   // Captured before sending. Null means ATLAS could not identify the editor.
   editorSnapshot?: string | null
-  // 'dismissed' = the user typed a chat message instead of deciding. The tool
-  // call still has to be resolved (see dismissPendingProposals) or the next
-  // request carries a tool call with no result and the SDK aborts the session.
+  // A new user message dismisses pending proposals and supplies their missing tool
+  // results.
   status: 'pending' | 'applying' | 'accepted' | 'rejected' | 'dismissed'
   // Set when the user accepted but ATLAS refused to apply the change, so a
   // card can say so instead of "Applied".
   applyError?: string
-  // Parent assistant UIMessage.id, captured when the tool call lands. Used
-  // by ChatPanel to render groups when the model issues 2+ tool calls in
-  // one turn. Older persisted proposals predate this field — undefined
-  // there means "render as a singleton", which preserves legacy behaviour.
+  // Older saved proposals can lack a parent message ID.
   groupId?: string
   // 0-based position within the parent message's tool-call parts, captured
   // at the same time as groupId. Lets the group card preserve the model's
@@ -171,14 +167,7 @@ export interface ProposalState {
   groupIndex?: number
 }
 
-// ----- ask_user -----
-//
-// Pythia can issue an `ask_user` client-side tool call when the next tool
-// it would invoke depends on a user choice that context can't disambiguate
-// (canonical case: open cohort + user says "create a T2DM cohort" — update
-// the open one or create new?). The chat panel renders the options as
-// clickable buttons; clicking one synthesises a user message so the model
-// resolves the question on its next turn.
+// ask_user pauses for input. Selecting an option sends a user message.
 
 export interface AskOption {
   id: string

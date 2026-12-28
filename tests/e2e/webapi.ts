@@ -1,6 +1,4 @@
-// Minimal OHDSI WebAPI client for the e2e suite. Every assertion about what
-// Pythia built is made against what WebAPI persisted, never against the page:
-// the ATLAS editor renders an unsaved cohort just as happily as a saved one.
+// Assert on WebAPI records because ATLAS also displays unsaved cohorts.
 
 const BASE = (process.env.PYTHIA_E2E_WEBAPI_URL || 'http://localhost:8080/WebAPI').replace(/\/$/, '')
 
@@ -100,10 +98,7 @@ export class WebApi {
     )
   }
 
-  // The concept ids a concept-set expression stands for on this source's
-  // vocabulary: descendants expanded, excluded items removed. Comparing
-  // resolved sets is what makes two differently written concept sets
-  // comparable (a parent with descendants vs. its children listed one by one).
+  // Compare expanded concept sets after exclusions.
   async resolveConceptSet(sourceKey: string, expression: { items: ConceptSetItem[] }): Promise<number[]> {
     const ids = await this.req<number[]>(`/vocabulary/${encodeURIComponent(sourceKey)}/resolveConceptSetExpression`, {
       method: 'POST',

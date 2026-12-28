@@ -28,12 +28,8 @@
 
 (defn- check [id pass detail] {:id id :pass (boolean pass) :detail detail})
 
-;; Circe carries cardinality per criterion: Occurrence {:Type 0 :Count 0} is
-;; "exactly zero" (an exclusion), {:Type 2 :Count 1} is "at least one" (a
-;; requirement). A rule that says "exclude prior GI bleed" while every criterion
-;; requires the event builds a cohort of exactly the people it claims to drop,
-;; and every screen still shows the reassuring rule name — so the only way to
-;; catch it is to read the encoding, not the label.
+;; Check Occurrence even when the rule name says “exclude”. Type 0 with Count 0 excludes
+;; an event. Type 2 with Count 1 requires it.
 (def ^:private negation-re
   #"(?i)\b(exclud\w*|exclusion\w*|without|no prior|no history|no previous|no known|never|absence of|rule out)\b")
 
@@ -184,11 +180,7 @@
   [(check "type-and-design-present" (and (some? (:type body)) (some? (:design body)))
           "type + design")])
 
-;; Field names (:cohorts, :featureAnalyses, :targetCohorts, :eventCohorts,
-;; :targetIds, :outcomeIds, :timeAtRisk) are best-effort guesses at the
-;; WebAPI response shape, unverified against a live fetch (the dev stack
-;; this targets is currently blocked). Confirm against a real response when
-;; the stack is available and adjust if any name is wrong.
+;; Verify these field names against the deployed WebAPI response.
 (defn- characterization-checks [body]
   [(check "has-cohort" (seq (:cohorts body)) (str (count (:cohorts body)) " cohort(s)"))
    (check "has-feature-analysis" (seq (:featureAnalyses body))
@@ -203,13 +195,7 @@
    (check "has-outcome-ids" (seq (:outcomeIds body)) (str (count (:outcomeIds body)) " outcome id(s)"))
    (check "time-at-risk-set" (some? (:timeAtRisk body)) "timeAtRisk window")])
 
-;; ---------- live vocabulary ----------
-;;
-;; A saved concept set carries a snapshot of each concept (STANDARD_CONCEPT,
-;; INVALID_REASON) from whichever vocabulary it was built against. Vocabularies
-;; are re-released and differ per source, so the snapshot can say Standard while
-;; the source being analysed has the concept deprecated, non-standard or absent
-;; — and a criterion on such a concept quietly matches no one.
+;; Recheck the live vocabulary because a saved concept snapshot can outlast its validity.
 
 (defn- concept-items
   "Non-excluded concept-set items as {:id :name :set} — from a cohort's

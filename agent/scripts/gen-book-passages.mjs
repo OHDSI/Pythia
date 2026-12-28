@@ -1,10 +1,4 @@
-// Usage: node scripts/gen-book-passages.mjs <BookOfOHDSI-2ndEdition clone> <TheBookOfOhdsi clone>
-//
-// Source choice: the 2nd edition (OHDSI/BookOfOHDSI-2ndEdition, branch main) is
-// still mostly stubs; only representation/vocabularies.md and quality/clinical.md have body
-// text, so they are taken from there (clinical.md's stub banner is stripped). Every other chapter, including the cohort chapter with the
-// exit and persistence-window text, comes from the 1st edition
-// (OHDSI/TheBookOfOhdsi, branch master). Stub pages are dropped.
+// Fill gaps in the second edition with first-edition chapters.
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";

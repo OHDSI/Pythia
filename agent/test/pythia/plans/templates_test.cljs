@@ -65,12 +65,7 @@
           (str scenario " document needs a ## Success criteria section")))))
 
 (deftest simple-scenarios-are-single-step
-  ;; Read-only/interpretation flows with no created artifact stay a single
-  ;; milestone todo. standalone-concept-set is NOT in this list — it now
-  ;; carries a trailing review-concept-set step (see
-  ;; standalone-concept-set-is-create-then-review below); reviewing the
-  ;; artifact is worth doing even for a single-artifact flow, so it's no
-  ;; longer single-step.
+  ;; Concept sets require review even as standalone artifacts.
   (doseq [scenario ["cohort-comparison" "reuse-phenotype" "cohort-diagnostics"]]
     (is (= 1 (count (:steps (t/plan-payload scenario))))
         (str scenario " should be a single milestone step"))))

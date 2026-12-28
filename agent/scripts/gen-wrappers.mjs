@@ -1,22 +1,7 @@
 #!/usr/bin/env -S deno run --allow-read --allow-write
-// Generates agent/plugin/agent/tools/<name>.js — one trex-eve tool wrapper
-// per pythia.agent-tools/tools entry — plus a copy of the compiled bundle at
-// agent/plugin/agent/tools/_build/tools.js.
-//
-// Run under deno with the eve/tools stub import map (see
-// scripts/import-map.deno.json) because out/tools.js (the shadow-cljs
-// release build of the :tools module) is Closure-compiled ESM with a bare
-// `import ... from "eve/tools"` left in place (:keep-as-import) — that
-// import only resolves via an import map, and the Closure output is not
-// guaranteed to run under plain node. In production the trex agents runtime
-// supplies its own eve/tools shim at the same bare specifier (see
-// core/server/plugin/agents.ts); this script's stub is a TEST-TIME stand-in
-// used only to read `Object.keys(tools)` and each tool's shape, matching how
-// agent/test/eve_tools_stub.mjs is already used for shadow-cljs's :test build.
-//
-// Directories under tools/ (namely _build/) are invisible to the trex loader
-// (core/server/agents/loader.ts only reads *.{ts,js,mts,mjs} FILES directly
-// in tools/), so nesting the bundle at tools/_build/tools.js is safe.
+// Generate one wrapper per tool. Run with Deno's import map to resolve the compiled
+// bundle's eve/tools import. Trex scans only top-level files in tools/, so the bundle
+// belongs in _build/.
 import { reviewerTools, tools } from "../out/tools.js";
 
 const EXPECTED_TOOL_COUNT = 59;
@@ -35,9 +20,7 @@ const outDir = new URL("../plugin/agent/tools/", import.meta.url);
 const buildDir = new URL("_build/", outDir);
 await Deno.mkdir(buildDir, { recursive: true });
 
-// Clear stale wrapper files from a previous run (e.g. a tool that was
-// removed) before regenerating — everything directly under tools/ except
-// the _build/ directory is generated output.
+// Remove stale wrappers so Trex cannot discover retired tools.
 for await (const entry of Deno.readDir(outDir)) {
   if (entry.isFile && /\.(js|mjs)$/.test(entry.name)) {
     await Deno.remove(new URL(entry.name, outDir));
@@ -61,12 +44,8 @@ export default tools["${name}"];
   await Deno.writeTextFile(new URL(`${name}.js`, outDir), content);
 }
 
-// The reviewer subagent (subagents/reviewer/, see pythia.reviewer) gets its
-// own tools/ directory — trex builds a subagent's tool set from that alone.
-// Its wrappers re-import the parent's _build/tools.js, so both resolve to one
-// module instance, and they leave __pythiaModuleUrl to the parent's wrappers,
-// which trex loads first (resources/ sits next to the parent's tools/).
-// Only server tools: a clientOnly call would end the nested loop unanswered.
+// Trex discovers subagent tools separately. The reviewer can only use server tools
+// because nested calls have no browser.
 const reviewerDir = new URL("../plugin/agent/subagents/reviewer/tools/", import.meta.url);
 await Deno.mkdir(reviewerDir, { recursive: true });
 for await (const entry of Deno.readDir(reviewerDir)) {
@@ -89,9 +68,7 @@ export default tools["${name}"];
   );
 }
 
-// Names a dynamic browser tool must never claim: every authored tool plus
-// trex's built-ins. Shared by dynamic-tools.ts (server) and the frontend's
-// browser-tool registry so neither side advertises or dispatches a collision.
+// Reserve authored and built-in tool names on both sides of the browser bridge.
 const TREX_BUILTIN_TOOLS = ["agent", "connection_search", "skill"];
 const reserved = [...new Set([...names, ...TREX_BUILTIN_TOOLS])].sort();
 await Deno.writeTextFile(

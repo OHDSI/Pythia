@@ -3,11 +3,7 @@ import { dirname, resolve } from 'node:path'
 import type { FullResult, Reporter, TestCase, TestResult } from '@playwright/test/reporter'
 import type { ReferenceScore } from './checks'
 
-// Publishes the agent scenarios' results as a scorecard: one row per scenario
-// with its outcome and, for the reference phenotypes, the concept, person,
-// episode and logic scores. Writes test-results/scorecard.{json,md}; under
-// GitHub Actions the Markdown also goes to the job summary. The self-tests
-// are left out: they test the checks, not the agent.
+// Report agent scenarios only. Self-tests validate the checks themselves.
 
 interface Row {
   title: string

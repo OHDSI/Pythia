@@ -879,11 +879,6 @@ describe('recordAndMaybeAutoAccept', () => {
   })
 })
 
-// Regression: typing a chat message while a proposal card is still on screen
-// used to leave that tool call unresolved. The next request then carried an
-// assistant tool call with no matching tool result and the AI SDK aborted with
-// AI_MissingToolResultsError — surfacing as "An error occurred." and a dead
-// session. send() now dismisses anything still pending first.
 describe('dismissPendingProposals (typed reply while a proposal is pending)', () => {
   beforeEach(() => {
     for (const k of Object.keys(proposals.value)) delete proposals.value[k]
@@ -935,11 +930,6 @@ describe('dismissPendingProposals (typed reply while a proposal is pending)', ()
   })
 })
 
-// Regression: cards used to render in one block after the whole transcript, so
-// a proposal belonging to an earlier assistant message appeared BELOW every
-// later reply — the conversation read out of order. Cards carry the parent
-// message id in `groupId`; ChatPanel now buckets by it and renders each card
-// under its own message, with a fallback for ones it can't anchor.
 describe('proposal/ask cards anchor to their parent message', () => {
   beforeEach(() => {
     for (const k of Object.keys(proposals.value)) delete proposals.value[k]
@@ -976,11 +966,6 @@ describe('proposal/ask cards anchor to their parent message', () => {
   })
 })
 
-// Resolved cards are the audit trail: they record what the agent proposed and
-// what the researcher decided. They used to delete themselves a couple of
-// seconds after the decision, so the transcript ended up showing an analysis
-// with no evidence of anyone approving it. They must survive in state (and
-// therefore in the persisted session).
 describe('resolved proposals stay in the transcript', () => {
   beforeEach(() => {
     for (const k of Object.keys(proposals.value)) delete proposals.value[k]
@@ -1011,10 +996,7 @@ describe('resolved proposals stay in the transcript', () => {
   })
 })
 
-// A capability the panel does not know is client-side gets no proposal card, so
-// its tool call is never resolved — the next message then dies with
-// AI_MissingToolResultsError and the session is unrecoverable. That is how a
-// whole recording was lost, so assert the two lists agree.
+// A missing client capability leaves its tool call unresolved.
 describe('every proposal capability is registered as client-side', () => {
   it('CLIENT_SIDE_TOOLS covers every tool proposalKind can map', () => {
     const mappable = [

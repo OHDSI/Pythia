@@ -1,20 +1,5 @@
-// Keeps attachment content in the browser's IndexedDB, so a chat still has its
-// files after a page reload or after switching to another chat and back.
-//
-// Saved chats in localStorage hold only a placeholder for each attachment
-// (stripAttachmentsForStorage in attachments.ts): localStorage is limited to a
-// few MB. The content itself lives here, keyed by chat, message and part
-// position, and is put back into the messages when a chat is opened.
-// Nothing leaves the browser.
-//
-// Files are removed with their chat (deleted or cleared), and every file of a
-// chat nobody opened or wrote to for FILE_RETENTION_MS is removed on startup:
-// protocols and screenshots can hold sensitive data, so they should not stay
-// on a machine indefinitely.
-//
-// Every operation fails soft. Without IndexedDB (some private windows, blocked
-// site data) chats behave as if the files had expired: the placeholder stays
-// and the model is told the file is no longer available.
+// IndexedDB holds the files behind localStorage placeholders. Delete them with the chat
+// and expire inactive files on startup. If storage is unavailable, keep the placeholder.
 
 import type { UIMessage } from 'ai'
 import { attachmentOf, type AttachmentPart } from './attachments'

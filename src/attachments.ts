@@ -1,24 +1,6 @@
-// Images and PDFs the user attaches to a chat message.
-//
-// Files are read in the browser and become part of the user message itself,
-// travelling to the model with the request; there is no separate upload.
-//
-//   - An image becomes an AI SDK `file` part holding a base64 data URL. Large
-//     images are scaled down first, which keeps them under the providers'
-//     per-image limits and saves tokens.
-//   - A PDF becomes a `text` part: pdf.js pulls its text out here, so every
-//     model can read it, including those that cannot take PDF files. Charts,
-//     images and scanned pages carry no text and are lost.
-//
-// Both kinds carry `providerMetadata.trex.attachment` describing the file.
-// That marker lets the panel draw a chip instead of a text bubble, and tells
-// extracted PDF text apart from what the user typed. Providers ignore the key.
-//
-// Saved chats in localStorage could not hold the files, so
-// `stripAttachmentsForStorage` swaps each one for a short "no longer available"
-// note before a chat is written there. The content is kept in IndexedDB
-// instead (attachment-store.ts) and put back when the chat is opened; the note
-// is what remains when that copy is gone (expired, deleted, other browser).
+// Attachments travel in the chat request. Images use data URLs. PDF extraction keeps text
+// only, so scanned pages and charts are lost. The trex.attachment marker distinguishes
+// extracted text from user input.
 
 import type { FileUIPart, ProviderMetadata, TextUIPart, UIMessage } from 'ai'
 
@@ -158,10 +140,8 @@ async function prepareImage(file: File): Promise<PreparedAttachment> {
 type PdfJs = typeof import('pdfjs-dist/legacy/build/pdf.mjs')
 let pdfjsPromise: Promise<PdfJs> | null = null
 
-// pdf.js is large, so it loads on the first PDF only. Its worker code runs on
-// the main thread (pdf.js's "fake worker"): the plugin is a single SystemJS
-// bundle with no place to serve a separate worker file from, and text
-// extraction of a few hundred pages is quick enough not to need one.
+// Load pdf.js on demand. SystemJS has no separate worker URL, so extraction runs on the
+// main thread.
 function loadPdfJs(): Promise<PdfJs> {
   pdfjsPromise ??= (async () => {
     const worker = await import('pdfjs-dist/legacy/build/pdf.worker.mjs')
@@ -295,12 +275,7 @@ function unavailablePart(info: AttachmentInfo): TextUIPart {
   return { type: 'text', text: attachmentText(gone, UNAVAILABLE_NOTE), providerMetadata: withInfo(gone) }
 }
 
-/**
- * The messages as they may be written to localStorage: every attachment is
- * replaced by a note that it is no longer available. When the chat is opened
- * again the stored content takes the note's place; if there is none, the note
- * is what the model sees and the panel draws a "no longer available" chip.
- */
+// Replace stored files with placeholders until IndexedDB restores the content.
 export function stripAttachmentsForStorage<T extends UIMessage>(messages: T[]): T[] {
   return messages.map(m => {
     if (m.role !== 'user' || !m.parts.some(isAttachmentPart)) return m

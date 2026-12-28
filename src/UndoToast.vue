@@ -16,11 +16,7 @@ onUnmounted(() => {
   if (tickHandle !== null) clearInterval(tickHandle)
 })
 
-// Show the toast for EVERY agent navigation. It used to be suppressed unless a
-// previous route had been captured, so the most common case — Pythia opening a
-// fresh cohort from the landing page — moved the user to a different screen
-// with no notification at all. Undo simply isn't offered when there's nowhere
-// to go back to.
+// Show all navigation events. Undo requires a previous route.
 const visible = computed(() => {
   const ln = lastNavigation.value
   if (!ln) return false

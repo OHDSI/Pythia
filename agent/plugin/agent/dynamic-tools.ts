@@ -1,15 +1,8 @@
 import { defineToolProvider } from "eve/tools";
 import { RESERVED_TOOL_NAMES } from "./reserved-tool-names.ts";
 
-/**
- * TREX's conventional per-request tool-provider entry point.
- *
- * Pythia's compiled-in tools live under tools/. This file only handles tools
- * discovered from the current browser page. Their request metadata is
- * untrusted, so it is bounded and validated before schemas are advertised as
- * clientOnly. Selected calls are streamed back to the frontend for execution;
- * no browser code runs here.
- */
+// Treat browser metadata as untrusted. Validate and bound descriptors before advertising
+// clientOnly tools for browser execution.
 
 interface BrowserToolDefinition {
   description: string;

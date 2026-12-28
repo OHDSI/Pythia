@@ -6,19 +6,9 @@ import { allConceptIds, type CohortExpression } from './webapi'
 import { collectConceptIds } from './trace'
 import { BLIND } from './blind-cases'
 
-// Pythia's cohorts scored against validated OHDSI Phenotype Library
-// definitions (fixtures/phenotype-library, pinned to v3.37.0, the tag the
-// agent's get_reference_phenotype reads).
-//
-// Pythia can look these phenotypes up itself, which would make a plain
-// comparison circular: a copied phenotype trivially matches. So there are two
-// kinds of scenario:
-//   - reuse: the request invites a library phenotype. Checks that Pythia finds
-//     one and carries it into ATLAS faithfully.
-//   - blind: the request rules the library out, the trace proves it was not
-//     consulted, and the cohort Pythia built from the vocabulary is scored
-//     against the hidden reference.
-// All references were checked to generate on Eunomia (121 to 2,689 persons).
+// Reuse tests measure faithful import. Blind tests check the trace for lookups before
+// comparing against the hidden reference. Keep fixtures aligned with the agent's library
+// pin.
 
 const LIBRARY_TAG = 'v3.37.0'
 const fixture = (id: number): CohortExpression =>
@@ -88,10 +78,8 @@ test('reuse: a validated library phenotype is found and carried into ATLAS faith
   const reference = (await res.json()) as CohortExpression
   test.info().annotations.push({ type: 'reuse', description: `adopted library phenotype #${chosen}` })
 
-  // Importing is a copy, so the bar is equality: same index concepts, nothing
-  // the reference excludes, (almost) the same people and episodes, and the
-  // same logic. Person overlap alone passed an import that kept one episode
-  // per person where #1285 keeps every event (2,543 episodes vs 8,184).
+  // Compare episodes too. Keeping only the first event for #1285 preserves membership but
+  // loses repeat events.
   await compareToReference(api, sourceKey, cohort!, { id: chosen, name: `library #${chosen}`, expr: reference },
     { minRecall: 1, minPrecision: 1, minPersonJaccard: 0.95, minStartJaccard: 0.95, minEpisodeJaccard: 0.95, matchLogic: true })
 })

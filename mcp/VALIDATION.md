@@ -19,4 +19,4 @@ revision in the MCP contract workflow. No live language model is needed.
 2. Run the two-account probe. Confirm anonymous access is denied and no foreign session content, approval or cancellation is accessible.
 3. Run npm test from mcp with ATLAS_DRAFT pointing to the reviewed build. Verify the packed CLI in a clean install. Run the phenotype matrix separately.
 4. Verify the approved OAuth issuer and exchange credentials on the target environment, including expiration, revoked access and tenant separation.
-5. Verify the existing browser approval workflow with and without optional Sibyl skills. Keep MCP disabled if any required check fails.
+5. Verify the existing browser approval workflow with and without optional host skills. Keep MCP disabled if any required check fails.

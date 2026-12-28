@@ -210,15 +210,8 @@
                      (is (false? (:pass (get by-id "time-at-risk-set")))))
                    (restore) (done)))))))
 
-;; ---------- cohort semantics: the checks that catch inverted logic ----------
-;;
-;; These come from a real failure. The agent was asked for "adults with
-;; osteoarthritis starting ibuprofen, excluding anyone with a previous GI bleed
-;; or peptic ulcer" and saved a single rule named "Osteoarthritis qualification
-;; and prior GI safety exclusions" whose three criteria ALL required the event —
-;; so the cohort required a GI bleed AND a peptic ulcer. It generated fine, the
-;; rule name read reassuringly, and nothing anywhere said the logic was
-;; inverted. Presence checks cannot see this; only the cardinality can.
+;; An exclusion labeled “prior GI bleed” once required a bleed. Check the encoded
+;; occurrence count.
 
 (def ^:private mixed-rule-body
   {:PrimaryCriteria {:CriteriaList [{:DrugExposure {:CodesetId 0}}]
@@ -282,10 +275,7 @@
                      (is (re-find #"not defined" d)))
                    (restore) (done)))))))
 
-;; From a real failure: a rule built without a cardinality was saved with no
-;; Occurrence. It read as "at least one" in the editor, but circe-be could not
-;; render the cohort at all — the live preview and generation both failed with
-;; a NullPointerException.
+;; A missing Occurrence can pass editor checks and fail at generation.
 (deftest cohort-checks-flag-a-criterion-circe-cannot-render
   (async done
     (let [window {:Start {:Coeff -1} :End {:Coeff 1}}

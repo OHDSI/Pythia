@@ -1,7 +1,4 @@
 <script setup lang="ts">
-// Attachment chips: the files waiting in the composer (removable, with a
-// spinner while a PDF's text is being read) and the files a sent message
-// carried (read-only; a dashed "not kept" chip once the content is gone).
 import { computed } from 'vue'
 import { formatBytes, type AttachmentInfo } from './attachments'
 import type { Translator } from './main'

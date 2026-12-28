@@ -1,15 +1,7 @@
 import type { Page } from '@playwright/test'
 
-// Records the conversation between the Pythia panel and the agent at the
-// protocol level, so tests can assert on how the LLM got to its cohort and not
-// only on the end state.
-//
-// Two sources, because the two halves of a tool call travel separately:
-// - the agent's response stream (AI SDK UI message stream over SSE) carries
-//   every tool call the model makes and the outputs of server-side tools;
-// - the next request's `messages` carry the outputs of client-side tools
-//   (proposals, ask_user, navigate_to), which the panel resolves in the browser
-//   and the agent sees only as part of the history.
+// Pair streamed tool calls with results from subsequent requests, including tools
+// resolved only in the browser.
 
 export interface ToolCall {
   id: string

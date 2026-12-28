@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
-# Gate recordings on the stack actually being ready. A fixed sleep after a
-# WebAPI restart is not enough: the container reports healthy before the agent
-# runtime will answer, and the recording then dies on "Failed to fetch" at the
-# first agent call, wasting a five-minute take.
-#
-# trex runs inside WebAPI on its localhost only, so its readiness is asked from
-# inside the WebAPI container.
+# Check Trex from inside WebAPI. Container health alone does not guarantee agent
+# readiness.
 set -u
 PROJECT="${PYTHIA_E2E_COMPOSE_PROJECT:-atlas3-trex}"
 WEBAPI="${PROJECT}-atlas3-webapi-1"

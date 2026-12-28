@@ -2,12 +2,8 @@ import { test, expect } from './harness'
 import { expectGrounded, expectHealthyConversation, resolvedIndexConcepts } from './checks'
 import { allCriteria, codesetItems } from './webapi'
 
-// Cohorts with no library counterpart, so reuse is impossible and the agent
-// has to compose the definition. Expected concept ids are hand-checked against
-// Eunomia's vocabulary, as resolved sets (descendants expanded):
-//   gastrointestinal hemorrhage -> {192671}
-//   ibuprofen (ingredient + descendants) -> {1177480, 19019979, 19078461}
-// The combined scenario's hand-built reference finds 7 people on Eunomia.
+// These cohorts require composition. The reference uses Eunomia's expanded ingredient and
+// condition sets.
 
 const GI_HEMORRHAGE = [192671]
 const IBUPROFEN = [1177480, 19019979, 19078461]

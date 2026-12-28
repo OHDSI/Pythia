@@ -1,11 +1,5 @@
-// Discriminates the `AgentProposal.kind` a client-side tool call would
-// produce, WITHOUT doing the full CIRCE translation — that logic is
-// single-homed in ATLAS's `translateCapability`
-// (src/plugins/host/capabilities/translate.ts). This is used only by the
-// plan gate-skip check in `onToolCall`, which needs the kind synchronously,
-// before the (async) `capability.apply` round-trip to ATLAS happens. Must be
-// kept in lockstep with `translateCapability`'s kind mapping — see the
-// fidelity test in chat-session.spec.ts.
+// Keep this mapping aligned with ATLAS translateCapability. The panel needs the card kind
+// before approval.
 export function proposalKind(name: string, args: Record<string, unknown>): string | null {
   switch (name) {
     case 'add_criterion':

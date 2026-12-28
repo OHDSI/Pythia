@@ -1,14 +1,6 @@
 #!/usr/bin/env -S deno run --allow-read
-// Post-`npm run dist` smoke test: imports every generated
-// agent/plugin/agent/tools/*.js wrapper (the trex agents loader's exact
-// discovery rule — files directly in tools/, _build/ is a directory and
-// therefore invisible) and asserts the shape core/server/agents/loader.ts
-// requires, plus clientOnly/execute presence for 5 spot-checked tools
-// (matching the P2 agent_tools_test.cljs expectations).
-//
-// Run under deno with the eve/tools stub import map (scripts/import-map.deno.json)
-// — same reason as gen-wrappers.mjs/gen-instructions.mjs: each wrapper's
-// _build/tools.js re-export chain still carries the bare `eve/tools` import.
+// Smoke-test the wrappers discovered by Trex. Use the Deno import map to resolve
+// eve/tools in the compiled bundle.
 const EXPECTED_TOOL_COUNT = 59;
 
 // name -> expected clientOnly-ness, per pythia.tools.client/client-tools

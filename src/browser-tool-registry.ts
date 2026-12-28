@@ -1,17 +1,5 @@
-/**
- * Frontend adapter for tools supplied dynamically by the page hosting Pythia.
- *
- * These are not Pythia's compiled-in clientOnly proposal tools. The host page
- * publishes whichever browser tools are currently mounted through
- * `window.__pythiaClientTools`; Pythia reads them for each model request and
- * resolves selected calls against the live registry.
- *
- * The host page is untrusted: `list()` may throw or return garbage, and a
- * descriptor may reuse the name of one of Pythia's own tools. Both are
- * filtered here with the same rules `agent/plugin/agent/dynamic-tools.ts`
- * applies server-side, so the frontend never advertises or dispatches a tool
- * the backend would drop.
- */
+// Treat host tools as untrusted. Match the server filters in dynamic-tools.ts and check
+// the live registry again before dispatch.
 import { RESERVED_TOOL_NAMES } from '../agent/plugin/agent/reserved-tool-names'
 
 export interface BrowserToolDescriptor {

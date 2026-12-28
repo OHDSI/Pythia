@@ -38,11 +38,7 @@
 (def ^:private exclusion-name-re
   #"(?i)\b(exclud\w*|exclusion\w*|without|no prior|no history|prior|previous|competing|rule out|contraindicat\w*)\b")
 
-;; Direction is only claimed when the NAME states it. A set called "Type 1
-;; diabetes" inside a T2DM definition is almost certainly a competing-diagnosis
-;; exclusion, but the index ships no Circe body to confirm that, and guessing
-;; would hand the agent a confident wrong answer — the exact failure this tool
-;; exists to avoid. Those land in :also-used with the caveat attached.
+;; Infer direction only from explicit labels. A competing diagnosis may be an exclusion.
 (defn- direction [set-name]
   (if (re-find exclusion-name-re (str set-name)) :stated-exclusion :direction-unstated))
 

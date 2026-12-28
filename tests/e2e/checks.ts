@@ -166,9 +166,6 @@ export interface ReferenceScore {
   logicDifferences: string[]
 }
 
-// Compares a cohort Pythia built against a validated library phenotype: the
-// concept ids behind the index event, the concepts the reference excludes, and
-// who ends up in each cohort when both are generated on the same data.
 export async function compareToReference(
   api: WebApi, sourceKey: string, built: { id: number; expr: CohortExpression },
   reference: { id: number; name: string; expr: CohortExpression }, t: ReferenceThresholds,

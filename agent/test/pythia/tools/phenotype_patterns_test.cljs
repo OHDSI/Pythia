@@ -27,10 +27,6 @@
     ;; Stated in the name -> reported as an exclusion.
     (is (= 1 (get excluded "Exclude pregnancy")))
     (is (= 1 (get excluded "No prior insulin")))
-    ;; NOT stated: "Type 1 diabetes" in a T2DM definition is almost certainly a
-    ;; competing-diagnosis exclusion, but the index carries no Circe body to
-    ;; confirm it. Reporting it as an exclusion would be a confident guess, so
-    ;; it goes to :also-used with the caveat instead.
     (is (nil? (get excluded "Type 1 diabetes")))
     (is (= 2 (get also "Type 1 diabetes")))
     (is (re-find #"confirm with get_reference_phenotype" (:also-used-note s)))))
