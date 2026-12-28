@@ -93,7 +93,9 @@ export function summarize(rows) {
   return Array.from(groups.values(), group => {
     const { pin, sourceKey, mode, model, commit, run } = group[0]
     const repeated = [...Map.groupBy(group, r => r.id).values()].filter(g => g.length > 1)
-    const stable = repeated.filter(g => g.every(x => x.definition && x.outcome === 'passed') &&
+    const stable = repeated.filter(g => mode === 'retired'
+      ? g.every(x => x.warning === true && x.outcome === 'passed')
+      : g.every(x => x.definition && x.outcome === 'passed') &&
       new Set(g.map(x => x.definition)).size === 1)
     const passed = group.filter(r => r.outcome === 'passed').length
     return { pin, sourceKey, mode, model, commit, run, n: group.length, passed,

@@ -72,6 +72,18 @@ export function report(rows, mutations, previous = {}, baseline) {
     history.length ? table(['Run', 'Revision', 'Source', 'Mode', 'Model', 'Pass', 'Inconclusive', 'Stable', 'Est. USD'],
       history.map(r => [r.run, r.commit.slice(0, 10), r.sourceKey, r.mode, r.model, r.passed + '/' + r.n,
         r.inconclusive, pct(r.reproducibility), r.estimatedUsd?.toFixed(4)])) : 'No model results recorded.',
+    ...(release?.regressions.length ? ['## Fixed baseline regressions',
+      table(['Model', 'Mode', 'Source', 'Case', 'Repeat', 'Result'], release.regressions.map(r =>
+        [r.model, r.mode, r.sourceKey, r.id, r.repetition, r.outcome]))] : []),
+    '## Workflow completion',
+    table(['Model', 'Mode', 'Source', 'Scored', 'Agent generated', 'Without interventions', 'Nudges', 'Questions'],
+      groups.map(g => {
+        const scored = rows.filter(r => typeof r.agentGenerated === 'boolean' &&
+          JSON.stringify([r.model,r.mode,r.sourceKey]) === JSON.stringify(g.name))
+        return [...g.name, scored.length, scored.filter(r => r.agentGenerated).length,
+          scored.filter(r => r.autonomous).length, scored.reduce((s,r) => s+r.nudges, 0),
+          scored.reduce((s,r) => s+r.questions, 0)]
+      })),
     '## Current results by domain, complexity, review status and prompt source',
     rows.length ? table(['Model', 'Mode', 'Group', 'N', 'Pass', 'Hit@5', 'Concept recall', 'Concept precision', 'Patient precision', 'Patient recall', 'Person J',
       'Start J', 'Exit J', 'Episode J', 'Δ days', 'Attrition', 'Input tokens', 'Output tokens', 'Tools', 'Requests', 'Seconds'], strata(rows)) :
@@ -101,5 +113,5 @@ if (import.meta.main) {
   writeFileSync(join(out, 'scorecard.md'), data.text + '\n')
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, data.text + '\n')
   console.log(data.text)
-  if (data.release?.complete === false || data.regressions || (process.env.BENCH_MODE && !rows.length)) process.exitCode = 1
+  if (data.release?.complete === false || data.release?.regressions.length || data.regressions || (process.env.BENCH_MODE && !rows.length)) process.exitCode = 1
 }

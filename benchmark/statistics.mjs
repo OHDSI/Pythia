@@ -52,5 +52,9 @@ export function releaseComparison(rows, baseline, identify) {
   const extra = [...ids].filter(k => !base.has(k)).length
   const groups = statistics(rows, base, identify)
   const complete = !missing && !extra && groups.reduce((n,g) => n + g.paired, 0) === rows.length
-  return { missing, extra, complete, groups }
+  const regressions = rows.filter(r => base.get(identify(r))?.outcome === 'passed' &&
+    ['failed', 'timedOut'].includes(r.outcome)).map(r => ({
+      model: r.model, mode: r.mode, sourceKey: r.sourceKey, id: r.id, repetition: r.repetition, outcome: r.outcome,
+    }))
+  return { missing, extra, complete, groups, regressions }
 }

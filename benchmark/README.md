@@ -163,6 +163,16 @@ For a fixed comparison supply baseline_run in the model workflow or set
 RELEASE_SCORECARD to a reference scorecard.json when running dashboard.mjs.
 Match the same models, sources, tasks, partitions, shard and repeat counts.
 Only the reference run's rows are paired. Missing, duplicate, extra or
-inconclusive attempts fail the completeness check. The existing rolling
-pass regression check still applies. Paired intervals describe observed
+inconclusive attempts fail the completeness check. A previously passing attempt that fails
+or times out fails the fixed comparison even without rolling history.
+The rolling pass regression check still applies. Paired intervals describe observed
 cases and do not establish a release quality threshold.
+
+### Agent workflow scoring
+
+The live benchmark checks for an accepted generation of the saved cohort on
+the current source and valid completion before the harness runs comparisons.
+The harness may still generate a missing cohort to measure population overlap.
+That assistance cannot earn a workflow pass. The dashboard counts generations
+with no nudges or question answers separately. Retired cases measure repeated
+warnings using a text heuristic and require no saved definition.
