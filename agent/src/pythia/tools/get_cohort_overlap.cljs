@@ -23,14 +23,6 @@
   (or (:personCount report)
       (some-> report :summary :persons)))
 
-(defn- generation-on
-  "The cohort's completed generation on `source-key` from /info, or nil."
-  [info source-key key-by-id]
-  (some #(when (and (not (false? (:isValid %))) (= "COMPLETE" (str (:status %)))
-                    (= source-key (get key-by-id (get-in % [:id :sourceId]))))
-           %)
-        (when (sequential? info) info)))
-
 (defn run [args ctx]
   (let [ids (->> (or (:cohortIds args) [])
                  (map parse-id)
@@ -47,8 +39,8 @@
              (js/Promise.all
               (clj->js
                (for [id ids]
-                 (-> (webapi/request "GET" (str "/cohortdefinition/" id "/info") {:auth auth})
-                     (.then (fn [info] #js [id (generation-on info source-key key-by-id)]))))))))
+                 (-> (webapi/request "GET" (str "/cohortdefinition/" id "/info") {:auth auth :required true})
+                     (.then (fn [info] #js [id (sources/generation-on info source-key key-by-id)]))))))))
           (.then
            (fn [pairs]
              (let [reports (into {} (map (fn [p] [(aget p 0) (aget p 1)])) pairs)
@@ -82,8 +74,7 @@
                    {:sourceKey source-key
                     :counts counts
                     :pairs pair-data})))))
-          (.catch (fn [e]
-                    {:error (str "WebAPI request failed: " (or (.-message e) e))}))))))
+          (.catch webapi/failure)))))
 
 (def tool
   {:name "get_cohort_overlap"

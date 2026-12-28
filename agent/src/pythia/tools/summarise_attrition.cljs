@@ -85,21 +85,22 @@
 
 (defn- fetch-report [cohort-id source-key mode auth]
   (let [base (str "/cohortdefinition/" cohort-id "/report/" source-key)]
-    (-> (webapi/request "GET" (str base "/inclusion") {:auth auth :query {:mode mode}})
-        (.then (fn [report]
-                 (or report
-                     (webapi/request "GET" base {:auth auth :query {:mode mode}})))))))
+    (-> (webapi/request "GET" (str base "/inclusion") {:auth auth :query {:mode mode} :required true})
+        (.catch (fn [e]
+                  (if (= 404 (:status (ex-data e)))
+                    (webapi/request "GET" base {:auth auth :query {:mode mode} :required true})
+                    (throw e)))))))
 
 (defn generated-source-keys
   "Promise of the source keys a cohort has a completed generation on."
   [cohort-id auth]
   (-> (js/Promise.all
-       #js [(webapi/request "GET" (str "/cohortdefinition/" cohort-id "/info") {:auth auth})
+       #js [(webapi/request "GET" (str "/cohortdefinition/" cohort-id "/info") {:auth auth :required true})
             (sources/key-by-id auth)])
       (.then (fn [[info key-by-id]]
                (->> (when (sequential? info) info)
-                    (filter #(= "COMPLETE" (str (:status %))))
-                    (keep #(get key-by-id (get-in % [:id :sourceId])))
+                    (filter sources/completed?)
+                    (keep #(sources/source-of % key-by-id))
                     distinct
                     vec)))))
 
@@ -112,20 +113,19 @@
         auth (:auth ctx)]
     (if (nil? cohort-id)
       (js/Promise.resolve {:error "cohortId is required (numeric)"})
-      (-> (fetch-report cohort-id source-key mode auth)
+      (-> (generated-source-keys cohort-id auth)
+          (.then (fn [ks]
+                   (if (some #{source-key} ks)
+                     (fetch-report cohort-id source-key mode auth)
+                     (throw (ex-info (str "No inclusion report from a valid completed generation on " source-key
+                                          (when (seq ks) (str ". It is generated on: " (str/join ", " ks)))) {})))))
           (.then
            (fn [report]
              (let [rules (vec (:inclusionRuleStats report))
                    summary (:summary report)
                    base (:baseCount summary)]
-               (if (or (nil? report) (and (empty? rules) (not (pos? (or base 0)))))
-                 (-> (generated-source-keys cohort-id auth)
-                     (.then (fn [ks]
-                              {:error (str "No inclusion report for cohort " cohort-id " on source " source-key
-                                           (if (seq ks)
-                                             (str ". It is generated on: " (str/join ", " ks)
-                                                  " — call again with one of those as sourceKey.")
-                                             " — has it been generated?"))})))
+               (if (or (not (number? base)) (not (number? (:finalCount summary))))
+                 {:error "No inclusion report available for this generation."}
                  (let [remaining (remaining-after (treemap-leaves (:treemapData report)) (count rules))
                        annotated (annotate rules base remaining)]
                    {:cohortId cohort-id
@@ -136,11 +136,10 @@
                     :percent-matched (:percentMatched summary)
                     :rules annotated
                     :flagged (filterv :flag annotated)
-                    :interpretation (if (empty? rules)
-                                      "The cohort has no inclusion rules; everyone who qualifies on the entry event is in it."
-                                      (interpretation annotated))})))))
-          (.catch (fn [e]
-                    {:error (str "WebAPI request failed: " (or (.-message e) e))}))))))
+                    :interpretation (cond (zero? base) "No qualifying entry events."
+                                        (empty? rules) "No inclusion rules were reported."
+                                        :else (interpretation annotated))})))))
+          (.catch webapi/failure)))))
 
 (def tool
   {:name "summarise_attrition"

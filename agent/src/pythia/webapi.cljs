@@ -13,27 +13,17 @@
                      (js/encodeURIComponent (str v)))))
          (str/join "&"))))
 
-(defn request
-  "Call WebAPI. `method` is e.g. \"GET\"/\"POST\"; `path` is appended to the
-   configured base. Opts: :body (clj map, JSON-encoded), :auth (bearer string,
-   forwarded as Authorization), :query (clj map -> query string).
-   Resolves keywordized JSON on 200, nil on non-200 or error."
-  [method path {:keys [body auth query]}]
-  (let [qs (query-string query)
-        url (str (config/webapi-url) path (when qs (str "?" qs)))
-        headers (cond-> {"Accept" "application/json"}
-                  body (assoc "Content-Type" "application/json")
-                  auth (assoc "Authorization" auth))
-        opts (cond-> {:method method
-                      :headers (clj->js headers)}
-               body (assoc :body (js/JSON.stringify (clj->js body))))]
-    (-> (js/fetch url (clj->js opts))
+(defn- attempt [url opts]
+  (let [controller (js/AbortController.)
+        timer (js/setTimeout #(.abort controller) 15000)]
+    (-> (js/fetch url (js/Object.assign #js {} opts #js {:signal (.-signal controller)}))
         (.then (fn [resp]
-                 (if (= 200 (unchecked-get resp "status"))
+                 (let [status (unchecked-get resp "status")]
                    (-> (.json resp)
-                       (.then (fn [j] (js->clj j :keywordize-keys true))))
-                   nil)))
-        (.catch (fn [_] nil)))))
+                       (.then (fn [j] {:status status :body (js->clj j :keywordize-keys true)}))
+                       (.catch (fn [_] {:status status :body nil}))))))
+        (.catch (fn [_] {:status 0 :body nil}))
+        (.finally #(js/clearTimeout timer)))))
 
 (defn request-status
   "Like `request` but resolves {:status <int> :body <keywordized JSON|nil>} so
@@ -49,10 +39,31 @@
         opts (cond-> {:method method
                       :headers (clj->js headers)}
                body (assoc :body (js/JSON.stringify (clj->js body))))]
-    (-> (js/fetch url (clj->js opts))
-        (.then (fn [resp]
-                 (let [status (unchecked-get resp "status")]
-                   (-> (.json resp)
-                       (.then (fn [j] {:status status :body (js->clj j :keywordize-keys true)}))
-                       (.catch (fn [_] {:status status :body nil}))))))
-        (.catch (fn [_] {:status 0 :body nil})))))
+    (-> (attempt url (clj->js opts))
+        (.then (fn [response]
+                 (if (and (= method "GET") (#{0 502 503 504} (:status response)))
+                   (-> (js/Promise. (fn [resolve _] (js/setTimeout resolve 250)))
+                       (.then #(attempt url (clj->js opts))))
+                   response))))))
+
+(defn request
+  "Optional reads resolve nil on failure. Required reads propagate a safe status."
+  [method path opts]
+  (-> (request-status method path opts)
+      (.then (fn [{:keys [status body]}]
+               (cond
+                 (and (= 200 status) (some? body)) body
+                 (not (:required opts)) nil
+                 :else (throw (ex-info
+                               (case status
+                                 401 "WebAPI authentication expired. Sign in again."
+                                 403 "WebAPI access denied."
+                                 404 "WebAPI resource not found."
+                                 429 "WebAPI rate limited. Try again later."
+                                 200 "Malformed WebAPI response."
+                                 "WebAPI unavailable. Try again later.")
+                               {:status status})))))))
+
+(defn failure [e]
+  (cond-> {:error (or (.-message e) "WebAPI request failed")}
+    (:status (ex-data e)) (assoc :status (:status (ex-data e)))))

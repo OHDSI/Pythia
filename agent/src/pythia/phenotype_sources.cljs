@@ -13,6 +13,7 @@
    Unified item shape:
      {:source :id :name :description :url :kind
       :status :tags :circe-summary :score}   ; last four optional"
+  (:require-macros [pythia.catalog :refer [replacement-json]])
   (:require [clojure.string :as str]
             [cljs.reader :as reader]
             [pythia.http :as http]
@@ -130,12 +131,19 @@
    :circe-summary (circe-summary c)
    :score (- 100 (status-rank (:status c)))})
 
+(def replacements (js->clj (js/JSON.parse (replacement-json))))
+
+(defn retired? [row]
+  (or (contains? replacements (str (:id row)))
+      (contains? #{"Deprecated" "Withdrawn"} (:status row))))
+
 (defn filter-index
   "Raw index entries matching `query`, best status first, top `n`. Shared with
    rank-ohdsi-library so aggregate views (phenotype_patterns) and per-hit views
    (search_phenotypes) select the same definitions."
   [index query n]
   (let [terms (query-terms query)
+        index (remove retired? index)
         full (filter (fn [c]
                        (or (match-all-terms? terms (:name c))
                            (match-all-terms? terms (:name-long c))
