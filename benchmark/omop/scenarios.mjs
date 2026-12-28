@@ -41,13 +41,58 @@ vary('replace code', [0,1], (e,v) => items(e)[v].concept.CONCEPT_ID = 9202)
 vary('reorder', [true], e => items(e).reverse(), true)
 vary('duplicate', [0,1], (e,v) => items(e).push(items(e)[v]), true)
 
+// Synthetic domains use independent timelines and no library patient data.
+const day = n => '2024-01-' + String(n).padStart(2, '0')
+const people = Array.from({ length: 10 }, (_, i) => i + 1)
+function family(label, domain, configure, expected) {
+  for (const k of people) {
+    const e = structuredClone(inpatient)
+    const code = { ConditionOccurrence: 100001, DrugExposure: 100002, Measurement: 100003 }[domain]
+    e.ConceptSets[0].expression.items = [{ concept: { CONCEPT_ID: code }, includeDescendants: false, isExcluded: false, includeMapped: false }]
+    const criterion = { CodesetId: 4 }
+    e.PrimaryCriteria.CriteriaList = [{ [domain]: criterion }]
+    e.EndStrategy.DateOffset.Offset = 0
+    configure(e, criterion, k)
+    const rows = people.flatMap(n => expected(n, k).map(([s, t]) => [100+n, day(s), day(t)].join('|')))
+    scenarios.push([e, rows, label + '=' + k])
+  }
+}
+const condition = 'ConditionOccurrence'
+const drug = 'DrugExposure'
+const lab = 'Measurement'
+for (const [domain, length] of [[condition, 0], [drug, 2]]) {
+  family(domain + ' observed history', domain, (e, _, k) => {
+    e.PrimaryCriteria.ObservationWindow.PriorDays = k + 1
+  }, (n, k) => [...(n > k ? [[n, n+length]] : []), [n+10, n+10+length]])
+  family(domain + ' first episode follow-up', domain, (e, _, k) => {
+    e.PrimaryCriteria.PrimaryCriteriaLimit.Type = 'First'
+    e.EndStrategy.DateOffset.Offset = k
+  }, (n, k) => [[n, n+length+k]])
+  family(domain + ' final episode', domain, (e, _, k) => {
+    e.ExpressionLimit.Type = 'Last'
+    e.EndStrategy.DateOffset = { DateField: 'StartDate', Offset: k }
+  }, (n, k) => [[n+10, n+10+k]])
+}
+for (const [op, matches] of [['gt', (v,k) => v > k], ['lte', (v,k) => v <= k]]) {
+  family('lab threshold ' + op, lab, (_, c, k) => {
+    c.ValueAsNumber = { Op: op, Value: k + 5 }
+  }, (n, k) => [n, n+10].filter(v => matches(v, k+5)).map(v => [v,v+1]))
+}
+family('lab unit and threshold', lab, (_, c, k) => {
+  c.Unit = [{ CONCEPT_ID: 8840 }]
+  c.ValueAsNumber = { Op: 'gte', Value: k }
+}, (n, k) => n >= k ? [[n,n+1]] : [])
+family('repeat lab after observation', lab, (e, _, k) => {
+  e.PrimaryCriteria.ObservationWindow.PriorDays = 10+k
+}, (n, k) => n >= k ? [[n+10,n+11]] : [])
+
 if (process.argv.includes('--check')) {
   const rows = scenarios.map(() => [])
   for (const line of readFileSync(0, 'utf8').trim().split('\n')) {
     const [id, ...row] = line.split('|')
     rows[Number(id)-1].push(row.join('|'))
   }
-  scenarios.slice(0,2).forEach(([, expected], i) => assert.deepEqual(rows[i], expected))
+  scenarios.forEach(([, expected, label], i) => { if (expected) assert.deepEqual(rows[i], expected, label) })
   for (const { label, equivalent, index } of mutations) {
     const check = equivalent ? assert.deepEqual : assert.notDeepEqual
     check(rows[index], common, label)
