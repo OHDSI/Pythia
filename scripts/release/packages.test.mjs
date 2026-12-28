@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { inspect, lookup, pack, pending, release, verifyAncestry } from './packages.mjs'
+import { verifyPublished, inspect, lookup, pack, pending, release, verifyAncestry } from './packages.mjs'
 
 test('stable and prerelease tags follow the Sibyl channels', () => {
   assert.deepEqual(release('v1.2.0'), { version: '1.2.0', channel: 'latest' })
@@ -88,4 +88,31 @@ test('a detached release commit remains eligible when develop is renamed to main
   commit('unmerged feature')
   git('update-ref', 'refs/remotes/origin/develop/feature', 'HEAD')
   assert.throws(() => verifyAncestry(cwd), /develop or main/)
+})
+
+test('channel order uses numeric components and prerelease precedence', async () => {
+  const read = (current, target) => lookup('pkg', 'owner', () => Response.json({
+    name: 'pkg', maintainers: [{ name: 'owner' }], versions: {},
+    'dist-tags': { [release(target).channel]: current },
+  }), release(target))
+  await read('1.2.9', 'v1.2.10')
+  await read('1.2.9-alpha.10', 'v1.2.9-beta.1')
+  await assert.rejects(read('1.2.10', 'v1.2.9'), /rollback/)
+  await assert.rejects(read('1.2.9-beta.11', 'v1.2.9-beta.2'), /rollback/)
+  await assert.rejects(read('1.2.9', 'v1.2.9-rc.1'), /rollback/)
+})
+
+test('postflight waits for both registry entries and verifies bytes and channel', async () => {
+  let reads = 0
+  const archives = ['a', 'b'].map(name => ({ name, integrity: name }))
+  const verify = (tag, integrity) => verifyPublished(archives, release('v1.0.0'), 'owner', url => {
+    if (++reads === 1) return new Response(null, { status: 404 })
+    const name = url.at(-1)
+    return Response.json({ name, maintainers: [{ name: 'owner' }], 'dist-tags': { latest: tag },
+      versions: { '1.0.0': { dist: { integrity: name === 'b' ? integrity : name } } } })
+  }, 0)
+  await verify('1.0.0', 'b')
+  assert.ok(reads > 2)
+  await assert.rejects(verify('1.0.0', 'bad'), /matching published bytes/)
+  await assert.rejects(verify('0.9.0', 'b'), /Unexpected channel/)
 })
