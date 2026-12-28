@@ -5,6 +5,7 @@ export default {
   ignorePatterns: [
     '**',
     '!src/**',
+    '!mcp/src/capabilities.json',
     '!agent/plugin/agent/reserved-tool-names.ts',
     '!tests/**/*.spec.ts',
     '!tests/ui.ts',

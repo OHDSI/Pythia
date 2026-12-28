@@ -7,13 +7,24 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-export const tools = [
-  "search_phenotypes",
-  "get_reference_phenotype",
-  "phenotype_patterns",
-  "search_ohdsi_book",
-];
-export const vocabulary = ["search_concepts", "validate_circe"];
+import policy from "./src/capabilities.json" with { type: "json" };
+
+function headless(profile) {
+  return Object.values(policy)
+    .filter((group) => group.headless === profile)
+    .flatMap((group) => {
+      if (
+        group.execution !== "server" ||
+        group.patientData ||
+        group.requires !== (profile === "source" ? "source" : "public")
+      )
+        throw Error("Unsafe headless tool policy");
+      return group.tools;
+    });
+}
+
+export const tools = headless("reference");
+export const vocabulary = headless("source");
 export function build(dest, engine, sourceKey) {
   if (sourceKey && !/^[A-Za-z0-9_-]{1,100}$/.test(sourceKey))
     throw Error("Invalid source key");
