@@ -39,3 +39,12 @@ test('release evidence requires the exact set and clusters repeats by case', () 
   assert.equal(report([{...row, outcome:'skipped'}], {}, {}, {rows:[row]}).release.complete, false)
   assert.throws(() => report([row,row], {}, {}, {rows}))
 })
+
+test('fixed baseline drops are independent of rolling history', () => {
+  const row = { mode:'blind', model:'A', id:7, run:'test', commit:'abc', domains:[], outcome:'passed' }
+  const failed = report([{...row, outcome:'failed'}], {}, {}, { rows:[row] })
+  assert.equal(failed.regressions, 0)
+  assert.equal(failed.release.regressions[0].id, 7)
+  assert.match(failed.text, /Fixed baseline regressions/)
+  assert.deepEqual(report([{...row, outcome:'inconclusive'}], {}, {}, { rows:[row] }).release.regressions, [])
+})

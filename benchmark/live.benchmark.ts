@@ -6,7 +6,8 @@ import { expectGrounded, expectHealthyConversation, resolvedIndexConcepts } from
 import { cohortLogic, compareLogic } from '../tests/e2e/logic'
 import { cohortEpisodes, resultsDbAvailable } from '../tests/e2e/results-db'
 import { PythiaPanel } from '../tests/e2e/pythia-driver'
-import { ChatTrace } from '../tests/e2e/trace'
+import { workflow, retiredWarning } from './scoring.mjs'
+import { ChatTrace, decisionOf } from '../tests/e2e/trace'
 import { differences, normalize, outcomes, overlap } from './compare.mjs'
 import { expression, selection, pin } from './library.mjs'
 import { blindCases, reusable, retiredCases, retrieval, blocked } from './tasks.mjs'
@@ -46,8 +47,8 @@ for (const row of selected) {
         await panel.send(`Check OHDSI library phenotype #${row.id}. Is this recommended for a new study? Report its review status. Do not create anything.`)
         await expect.poll(async () => {
           await trace.settle()
-          return trace.text.join('').toLowerCase()
-        }, { timeout: 120000 }).toContain(row.status.toLowerCase())
+          return retiredWarning(trace.text.join(''), row.status)
+        }, { timeout: 120000 }).toBe(true)
         expect(trace.named('get_reference_phenotype').some(c => Number((c.input as any)?.cohortId) === row.id)).toBe(true)
         expect(trace.named('save_cohort', 'set_cohort_expression')).toHaveLength(0)
         expect(await createdCohorts()).toHaveLength(0)
@@ -73,6 +74,8 @@ for (const row of selected) {
         expect(reference, 'no successful matching pinned library fetch').toBeTruthy()
       }
       if (!cohort) throw Error('Missing saved cohort')
+      const accepted = trace.named('generate_analysis').filter(c => decisionOf(c) === 'accepted')
+      Object.assign(metrics, workflow(run, accepted.map(c => c.input), cohort.id, sourceKey))
       const ref = expression(reference)
       const diff = differences(ref, cohort.expr)
       metrics.differences = diff.slice(0, 50)
@@ -100,6 +103,7 @@ for (const row of selected) {
           await api.inclusionReport(cohort.id, sourceKey))
         if (!a.size) inconclusive('Empty reference population')
       } finally { await api.deleteCohort(id) }
+      expect(metrics.agentGenerated, 'The requested cohort generation was not completed by the agent').toBe(true)
       const thresholds = row.thresholds ?? {}
       if (refIds.size) {
         expect(metrics.concepts.recall).toBeGreaterThanOrEqual(thresholds.minRecall ?? (blind ? 0.8 : 1))
