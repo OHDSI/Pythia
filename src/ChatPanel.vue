@@ -78,6 +78,7 @@ const props = defineProps<{
   getToken?: () => Promise<string>
 }>()
 
+const panelTitle = computed(() => props.study ? 'Pythia study advisor' : props.t('cohortAgent.title', 'Pythia AI Agent'))
 const inputText = ref('')
 const messagesContainer = ref<HTMLElement | null>(null)
 
@@ -777,10 +778,9 @@ function applySize(w: number, h: number) {
   if (!overlayPanel) return
   overlayPanel.style.width = `${w}px`
   overlayPanel.style.height = `${h}px`
-  // Override the host's `max-width: calc(100vw - 48px)` style so user-set
-  // sizes can exceed the host default while still respecting our own max.
-  overlayPanel.style.maxWidth = 'none'
-  overlayPanel.style.maxHeight = 'none'
+  // Keep the host's 24px gutters when a saved panel outgrows the viewport.
+  overlayPanel.style.maxWidth = 'calc(100vw - 48px)'
+  overlayPanel.style.maxHeight = 'calc(100vh - 48px)'
 }
 
 // Preserve the user's panel size and position across full-screen mode.
@@ -946,10 +946,13 @@ onMounted(async () => {
         icon="mdi-chat-processing-outline"
         class="cohort-agent-chat__title-icon ms-3 me-2"
       />
-      <v-toolbar-title class="text-body-1 font-weight-medium">
-        {{ study ? 'Pythia study advisor' : t('cohortAgent.title', 'Pythia AI Agent') }}
+      <v-toolbar-title
+        class="text-body-1 font-weight-medium"
+        :title="panelTitle"
+      >
+        <span class="full-title">{{ panelTitle }}</span>
+        <span class="compact-title">{{ study ? 'Study advisor' : 'Pythia' }}</span>
       </v-toolbar-title>
-      <v-spacer />
       <v-btn
         :title="isFullscreen
           ? t('cohortAgent.exitFullscreen', 'Exit full screen')
@@ -1257,7 +1260,6 @@ onMounted(async () => {
         <div class="actions">
           <AtlasButton
             size="sm"
-            tone="warning"
             class="continue-btn"
             @click="onContinue"
           >
@@ -1335,7 +1337,8 @@ onMounted(async () => {
         <v-text-field
           v-model="inputText"
           :readonly="preparing"
-          :placeholder="study ? 'Ask about this study…' : t('cohortAgent.inputPlaceholder', 'Describe the cohort you want to build…')"
+          :aria-label="study ? 'Ask about this study' : t('cohortAgent.inputPlaceholder', 'Describe the cohort you want to build…')"
+          :placeholder="t('cohortAgent.shortPrompt', 'Ask Pythia…')"
           variant="outlined"
           density="compact"
           hide-details
@@ -1357,6 +1360,7 @@ onMounted(async () => {
           type="submit"
           :disabled="!canSend"
           color="primary"
+          :aria-label="t('cohortAgent.send', 'Send')"
           icon="mdi-send"
           variant="flat"
           class="ms-2"
@@ -1439,6 +1443,7 @@ onMounted(async () => {
   max-width: 300px;
 }
 .cohort-agent-chat {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -1475,13 +1480,20 @@ onMounted(async () => {
 }
 .cohort-agent-chat__toolbar {
   flex: 0 0 auto;
-  /* Vuetify's compact toolbar collapses inner padding; restore breathing
-     room so the leading icon and trailing buttons aren't flush with the
-     panel edges. */
   padding-inline: 4px;
 }
 .cohort-agent-chat__toolbar :deep(.v-toolbar__content) {
   padding-inline: 0;
+}
+.cohort-agent-chat__toolbar .v-toolbar-title { margin-inline-start: 0; }
+.compact-title { display: none; }
+@container (max-width: 395px) {
+  .full-title { display: none; }
+  .compact-title { display: inline; }
+}
+@container (max-width: 305px) {
+  .cohort-agent-chat__toolbar .cohort-agent-chat__title-icon { display: none; }
+  .cohort-agent-chat__toolbar .v-toolbar-title { margin-inline-start: 8px; }
 }
 .cohort-agent-chat__title-icon {
   opacity: 0.85;
@@ -1516,6 +1528,8 @@ onMounted(async () => {
   color: #1f2937;
   border: 1px solid #e3e8ee;
 }
+.cohort-agent-chat__markdown { white-space: normal; }
+.cohort-agent-chat__markdown:has(table) { max-width: 100%; }
 .cohort-agent-chat__markdown :deep(p) { margin: 0 0 0.5em; }
 .cohort-agent-chat__markdown :deep(p:last-child) { margin-bottom: 0; }
 .cohort-agent-chat__markdown :deep(ul),
@@ -1566,7 +1580,10 @@ onMounted(async () => {
   color: #475569;
 }
 .cohort-agent-chat__markdown :deep(table) {
+  display: block;
+  overflow-x: auto;
   border-collapse: collapse;
+  word-break: normal;
   margin: 0.4em 0;
   font-size: 0.85em;
 }
@@ -1656,5 +1673,5 @@ onMounted(async () => {
   margin-bottom: 6px;
 }
 .continue-card .actions { display: flex; justify-content: flex-end; }
-.continue-btn { text-transform: none; }
+.continue-btn { text-transform: none; letter-spacing: normal; }
 </style>

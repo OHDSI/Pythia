@@ -214,7 +214,7 @@ it.each([
   vi.stubGlobal('fetch', request)
   const view = mount(App, { props: { ...host(), chatEndpoint, hostMode }, global: ui() })
   await flushPromises()
-  expect(view.get('form input').attributes('placeholder')).toContain('Describe')
+  expect(view.get('form input').attributes('aria-label')).toContain('Describe')
   expect(view.find('[data-testid="auto-approve"]').exists()).toBe(true)
   await view.get('.starter').trigger('click')
   await vi.waitFor(() => expect(request).toHaveBeenCalledOnce())

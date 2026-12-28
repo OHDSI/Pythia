@@ -10,7 +10,6 @@ defineEmits<{ accept: []; reject: [] }>()
     <AtlasButton
       class="accept"
       size="sm"
-      tone="success"
       @click="$emit('accept')"
     >
       {{ acceptLabel }}

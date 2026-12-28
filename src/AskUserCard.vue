@@ -80,7 +80,8 @@ function toggleCustom() {
             v-model="customText"
             hide-details
             :aria-label="ask.question || 'Custom answer'"
-            placeholder="Type your answer…"
+            variant="outlined"
+            placeholder="Answer…"
             @keydown.enter.prevent="submitCustom"
           />
           <AtlasButton
@@ -150,7 +151,7 @@ function toggleCustom() {
 .opt-desc { font-size: 0.6875rem; color: #6b7280; margin-top: 2px; }
 .custom-row { margin-top: 4px; display: flex; flex-direction: column; gap: 4px; }
 .custom-toggle { align-self: flex-start; }
-.custom-row .v-btn { text-transform: none; }
+.custom-row .v-btn { text-transform: none; letter-spacing: normal; }
 .custom-input { display: flex; align-items: center; gap: 4px; }
 .custom-input .v-input { min-width: 0; }
 .status-line { margin-top: 4px; font-size: 0.75rem; color: #4338ca; }

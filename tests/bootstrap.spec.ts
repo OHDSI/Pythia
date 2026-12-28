@@ -19,7 +19,8 @@ it('mounts and releases the parcel twice without leaving any stale UI', async ()
       await mount(props)
       await nextTick()
       expect(domElement.querySelectorAll('.cohort-agent-chat')).toHaveLength(1)
-      expect(domElement.querySelector('form input')?.getAttribute('placeholder')).toContain('Describe')
+      expect(domElement.querySelector('form input')?.getAttribute('aria-label')).toContain('Describe')
+      expect(domElement.querySelector('form input')?.getAttribute('placeholder')).toBe('Ask Pythia…')
       await unmount(props)
       expect(domElement.querySelector('.cohort-agent-chat')).toBeNull()
     }
@@ -48,7 +49,7 @@ it('forwards a study endpoint through the real parcel and waits for the editor r
     }
     window.dispatchEvent(new Event('research:context'))
     await nextTick()
-    expect(domElement.querySelector('form input')?.getAttribute('placeholder')).toContain('Ask about this study')
+    expect(domElement.querySelector('form input')?.getAttribute('aria-label')).toContain('Ask about this study')
   } finally {
     await unmount(props)
     delete window.__pythiaClientTools

@@ -185,6 +185,8 @@ it('clamps, persists and restores overlay dimensions and toggles fullscreen', as
   const { w } = await panel()
   expect(overlay.style.width).toBe('320px')
   expect(overlay.style.height).toBe('400px')
+  expect(overlay.style.maxWidth).toBe('calc(100vw - 48px)')
+  expect(overlay.style.maxHeight).toBe('calc(100vh - 48px)')
   vi.spyOn(overlay, 'getBoundingClientRect').mockImplementation(
     () => new DOMRect(0, 0, parseInt(overlay.style.width), parseInt(overlay.style.height)),
   )
@@ -203,8 +205,11 @@ it('clamps, persists and restores overlay dimensions and toggles fullscreen', as
   const toggle = w.get('[data-testid=pythia-fullscreen-toggle]')
   await toggle.trigger('click')
   expect(overlay.style.width).toBe('auto')
+  expect(overlay.style.maxWidth).toBe('none')
   await toggle.trigger('click')
   expect(overlay.style.width).toBe('400px')
+  expect(overlay.style.maxWidth).toBe('calc(100vw - 48px)')
+  expect(overlay.style.maxHeight).toBe('calc(100vh - 48px)')
 })
 
 it('validates dropped files, removes pasted images and discards drafts on session change', async () => {

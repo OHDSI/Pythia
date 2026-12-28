@@ -55,7 +55,7 @@ function onRejectAll() {
         aria-hidden="true"
       >▸</span>
       <span class="title">
-        {{ total }} proposals from one turn
+        {{ total }} proposals
       </span>
       <span class="counts">
         <span
@@ -78,7 +78,6 @@ function onRejectAll() {
     >
       <AtlasButton
         size="sm"
-        tone="success"
         class="accept-all"
         @click="onAcceptAll"
       >Accept all</AtlasButton>
@@ -131,6 +130,7 @@ function onRejectAll() {
 .group-header:hover { background: #f3f4f6; }
 .caret {
   display: inline-block;
+  white-space: nowrap;
   font-size: 0.85rem;
   width: 12px;
   transition: transform 120ms ease;
@@ -138,9 +138,10 @@ function onRejectAll() {
 }
 .caret.expanded { transform: rotate(90deg); }
 .title { flex: 1 1 auto; font-weight: 600; font-size: 0.8125rem; color: #111827; }
-.counts { display: flex; gap: 4px; }
+.counts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
 .chip {
   display: inline-block;
+  white-space: nowrap;
   padding: 1px 6px;
   border-radius: 999px;
   font-size: 0.6875rem;
@@ -149,7 +150,7 @@ function onRejectAll() {
 .chip.ok { background: #dcfce7; color: #166534; }
 .chip.rej { background: #fee2e2; color: #991b1b; }
 .chip.pending { background: #e0e7ff; color: #3730a3; }
-.batch-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; }
-.batch-actions > .v-btn { text-transform: none; letter-spacing: normal; }
+.batch-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px 0; }
+.batch-actions > .v-btn { flex: 1 0 auto; text-transform: none; letter-spacing: normal; }
 .group-body { padding: 4px 10px 8px; }
 </style>

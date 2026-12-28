@@ -63,7 +63,7 @@ defineEmits<{ accept: [id: string]; reject: [id: string] }>()
 .kind { font-size: 0.6875rem; color: #6b7280; }
 .title { font-weight: 600; color: #111827; }
 .detail { color: #4b5563; margin-top: 2px; }
-.detail.muted { color: #9ca3af; }
+.detail.muted { color: #64748b; }
 .status-line { margin-top: 6px; font-size: 0.75rem; color: #047857; }
 .status-line.muted { color: #9ca3af; }
 </style>
