@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { tools, vocabulary } from "../profile.mjs";
 
 const fail = (code) => {
@@ -209,9 +209,19 @@ export class Conversations {
     for (const [id, s] of this.sessions)
       if (!s.active && s.last < expired) this.sessions.delete(id);
     for (const [id, o] of this.operations)
-      if (!this.sessions.has(o.conversationId)) this.operations.delete(id);
+      if (o.finished < expired || !this.sessions.has(o.conversationId))
+        this.operations.delete(id);
     for (const [id, r] of this.requests)
-      if (!this.operations.has(r.operationId)) this.requests.delete(id);
+      if (r.finished < expired) this.requests.delete(id);
+  }
+  reserve() {
+    if (this.requests.size >= 2048) fail("capacity");
+    if (this.operations.size < 128) return;
+    const oldest = [...this.operations.values()]
+      .filter((o) => o.finished !== undefined)
+      .sort((a, b) => a.finished - b.finished)[0];
+    if (!oldest) fail("capacity");
+    this.operations.delete(oldest.operationId);
   }
   async invoke(backend, method, args) {
     this.sweep();
@@ -235,19 +245,37 @@ export class Conversations {
       if (args.revision !== s.draft.revision) fail("stale_revision");
       return structuredClone(s.draft);
     }
+    if (method === "pythia_close") {
+      const s = this.sessions.get(args.conversationId);
+      if (!s) fail("unknown_conversation");
+      if (s.active) fail("busy");
+      this.sessions.delete(args.conversationId);
+      this.sweep();
+      return {
+        schemaVersion: 1,
+        conversationId: args.conversationId,
+        status: "closed",
+      };
+    }
     const key = args.requestId;
-    const signature = JSON.stringify([
-      method,
-      args.conversationId,
-      args.message,
-      backend.sourceKey,
-    ]);
+    const signature = createHash("sha256")
+      .update(
+        JSON.stringify([
+          method,
+          args.conversationId,
+          args.message,
+          backend.sourceKey,
+        ]),
+      )
+      .digest("hex");
     const previous = this.requests.get(key);
     if (previous) {
       if (previous.signature !== signature) fail("request_conflict");
-      return this.view(this.operations.get(previous.operationId));
+      const op = this.operations.get(previous.operationId);
+      if (!op) fail("result_expired");
+      return this.view(op);
     }
-    if (this.operations.size >= 128) fail("capacity");
+    if (method === "pythia_ask" && this.sessions.size >= 128) fail("capacity");
     const conversationId =
       method === "pythia_ask" ? randomUUID() : args.conversationId;
     const s =
@@ -256,6 +284,7 @@ export class Conversations {
         : this.sessions.get(conversationId);
     if (!s || s.closed) fail("unknown_conversation");
     if (s.active) fail("busy");
+    this.reserve();
     const operationId = randomUUID();
     const op = {
       conversationId,
@@ -267,10 +296,11 @@ export class Conversations {
       parts: new Map(),
     };
     this.operations.set(operationId, op);
-    this.requests.set(key, { signature, operationId });
+    const receipt = { signature, operationId };
+    this.requests.set(key, receipt);
     this.sessions.set(conversationId, s);
     s.active = true;
-    const task = this.run(backend, s, op, args.message);
+    const task = this.run(backend, s, op, args.message, receipt);
     let timer;
     try {
       await Promise.race([
@@ -305,7 +335,7 @@ export class Conversations {
       ...(status === "running" ? { retryAfterMs: 2000 } : {}),
     };
   }
-  async run(backend, s, op, message) {
+  async run(backend, s, op, message, receipt) {
     const deadline = Date.now() + this.timeout;
     try {
       Object.assign(op, await backend.start(s.id, message, s.draft));
@@ -339,7 +369,8 @@ export class Conversations {
       if (op.session) await backend.cancel(op.session).catch(() => {});
     } finally {
       op.parts.clear();
-      s.last = Date.now();
+      delete op.draft;
+      s.last = op.finished = receipt.finished = Date.now();
       s.active = false;
     }
   }

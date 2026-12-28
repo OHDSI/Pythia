@@ -29,6 +29,10 @@ const definitions = {
     "Read a pending or completed answer without repeating the request.",
     { operationId: id },
   ],
+  pythia_close: [
+    "Release an idle local conversation and its cached answers. Does not delete upstream history.",
+    { conversationId: id },
+  ],
   pythia_cancel: [
     "Request cancellation. Poll until a terminal result.",
     { operationId: id },
@@ -49,7 +53,14 @@ export function server(backend, state) {
             ? { ...shape, sourceKey: z.literal(backend.sourceKey).optional() }
             : shape,
         ),
-        outputSchema: output,
+        outputSchema:
+          name === "pythia_close"
+            ? z.strictObject({
+                schemaVersion: z.literal(1),
+                conversationId: id,
+                status: z.literal("closed"),
+              })
+            : output,
       },
       async (input) => {
         try {
@@ -70,6 +81,7 @@ export function server(backend, state) {
             "busy",
             "capacity",
             "request_conflict",
+            "result_expired",
             "denied",
           ].includes(e.message)
             ? e.message

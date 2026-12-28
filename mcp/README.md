@@ -119,3 +119,9 @@ on pythia_ask cannot override this choice. Use a separate deployment for a
 different source. The default reference profile has no vocabulary tools.
 Clinical or patient-level tools remain excluded. Draft export only reports
 schema validation even when the agent separately invokes validate_circe.
+
+### Conversation retention
+
+Use a unique requestId for every new turn. Each principal can keep 128 idle or active conversations and 128 results. Use `pythia_close` to release an idle conversation, draft and local answers. It leaves upstream history intact. Running turns must settle first.
+
+Completed results expire after 30 minutes or sooner under capacity pressure. Retry receipts retain a digest and operation ID for 30 minutes after settlement, even after close. A retry with an evicted result returns `result_expired` without starting another turn. At 2,048 retained receipts new turns return `capacity` until receipts expire. State is process-local. Restarts lose receipts, so reconcile uncertain deliveries before retrying and keep HTTP deployments on one instance.
