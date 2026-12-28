@@ -75,7 +75,8 @@ for (const row of selected) {
       }
       if (!cohort) throw Error('Missing saved cohort')
       const accepted = trace.named('generate_analysis').filter(c => decisionOf(c) === 'accepted')
-      Object.assign(metrics, workflow(run, accepted.map(c => c.input), cohort.id, sourceKey))
+      const generation = await api.generation(cohort.id, sourceKey)
+      Object.assign(metrics, workflow(run, accepted.map(c => c.input), cohort.id, sourceKey, generation))
       const ref = expression(reference)
       const diff = differences(ref, cohort.expr)
       metrics.differences = diff.slice(0, 50)

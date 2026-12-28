@@ -1,7 +1,8 @@
-export function workflow(run, accepted, id, source) {
+export function workflow(run, accepted, id, source, generation) {
   const requested = accepted.some(input => input?.analysisType === 'cohort' &&
     Number(input.analysisId) === id && (input.sourceKey == null || input.sourceKey === source))
-  const agentGenerated = run.done === true && requested
+  const agentGenerated = run.done === true && requested &&
+    /^COMPLETED?$/i.test(generation?.status) && generation.isValid !== false
   return { agentGenerated, autonomous: agentGenerated && !run.nudgesSent && !run.questionsAnswered }
 }
 
