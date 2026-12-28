@@ -31,6 +31,7 @@
   "dependencies": {
     "@ai-sdk/vue": "^3.0.177",
     "ai": "^6.0.146",
+    "atlas3-ui": "3.0.2",
     "dompurify": "^3.5.1",
     "marked": "^18.0.3",
     "pdfjs-dist": "6.4.299",

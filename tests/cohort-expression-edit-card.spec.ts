@@ -1,12 +1,15 @@
+import { mount as mountComponent } from '@vue/test-utils'
 import { describe, it, expect } from 'vitest'
-import { createApp, nextTick } from 'vue'
+import { nextTick } from 'vue'
+import { ui } from './ui'
 import CohortExpressionEditCard from '../src/CohortExpressionEditCard.vue'
 import type { ProposalState } from '../src/types'
 
 function mount(proposal: Partial<ProposalState>) {
-  const el = document.createElement('div')
-  createApp(CohortExpressionEditCard, { proposal: { id: 'p1', status: 'pending', ...proposal } }).mount(el)
-  return el
+  return mountComponent(CohortExpressionEditCard, {
+    global: ui(),
+    props: { proposal: { id: 'p1', status: 'pending', ...proposal } },
+  }).element
 }
 
 describe('CohortExpressionEditCard', () => {

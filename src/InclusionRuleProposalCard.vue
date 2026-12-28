@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProposalActions from './ProposalActions.vue'
 import ProposalProgress from './ProposalProgress.vue'
 import { computed } from 'vue'
 import type { ProposalState } from './types'
@@ -56,25 +57,12 @@ const extra = computed(() => items.value.length - eventNames.value.length)
         …and {{ extra }} more
       </li>
     </ul>
-    <div
+    <ProposalActions
       v-if="proposal.status === 'pending'"
-      class="actions"
-    >
-      <button
-        type="button"
-        class="accept"
-        @click="$emit('accept', proposal.id)"
-      >
-        Accept
-      </button>
-      <button
-        type="button"
-        class="reject"
-        @click="$emit('reject', proposal.id)"
-      >
-        Reject
-      </button>
-    </div>
+      accept-label="Accept"
+      @accept="$emit('accept', proposal.id)"
+      @reject="$emit('reject', proposal.id)"
+    />
     <ProposalProgress
       v-else-if="proposal.status === 'applying' || proposal.applyError"
       :error="proposal.applyError"
@@ -104,10 +92,6 @@ const extra = computed(() => items.value.length - eventNames.value.length)
 .rule-logic { font-size: 0.75rem; color: #6b7280; margin-top: 2px; }
 .event-list { list-style: disc; padding-left: 18px; margin: 4px 0; font-size: 0.75rem; color: #374151; }
 .event-list .muted { color: #9ca3af; }
-.actions { display: flex; gap: 6px; margin-top: 8px; }
-.actions button { flex: 1; padding: 4px 8px; border-radius: 6px; border: 1px solid transparent; font-size: 0.75rem; cursor: pointer; }
-.actions .accept { background: #16a34a; color: white; }
-.actions .reject { background: white; color: #6b7280; border-color: #d1d5db; }
 .status-line { margin-top: 6px; font-size: 0.75rem; color: #16a34a; }
 .status-line.muted { color: #9ca3af; }
 </style>

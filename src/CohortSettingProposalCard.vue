@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProposalActions from './ProposalActions.vue'
 import ProposalProgress from './ProposalProgress.vue'
 // Show the proposed setting directly when there is no concept to display.
 import { computed } from 'vue'
@@ -72,25 +73,12 @@ const summary = computed(() => {
       <span class="badge">{{ label }}</span>
     </div>
     <div class="value-line">{{ summary }}</div>
-    <div
+    <ProposalActions
       v-if="proposal.status === 'pending'"
-      class="actions"
-    >
-      <button
-        type="button"
-        class="accept"
-        @click="$emit('accept', proposal.id)"
-      >
-        Accept
-      </button>
-      <button
-        type="button"
-        class="reject"
-        @click="$emit('reject', proposal.id)"
-      >
-        Reject
-      </button>
-    </div>
+      accept-label="Accept"
+      @accept="$emit('accept', proposal.id)"
+      @reject="$emit('reject', proposal.id)"
+    />
     <ProposalProgress
       v-else-if="proposal.status === 'applying' || proposal.applyError"
       :error="proposal.applyError"
@@ -118,10 +106,6 @@ const summary = computed(() => {
 .badge { display: inline-block; padding: 1px 6px; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.04em; }
 .removal .badge { background: #fee2e2; color: #991b1b; }
 .value-line { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.8125rem; color: #1f2937; }
-.actions { display: flex; gap: 6px; margin-top: 8px; }
-.actions button { flex: 1; padding: 4px 8px; border-radius: 6px; border: 1px solid transparent; font-size: 0.75rem; cursor: pointer; }
-.actions .accept { background: #16a34a; color: white; }
-.actions .reject { background: white; color: #6b7280; border-color: #d1d5db; }
 .status-line { margin-top: 6px; font-size: 0.75rem; color: #16a34a; }
 .status-line.muted { color: #9ca3af; }
 </style>

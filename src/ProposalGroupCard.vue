@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { AtlasButton } from 'atlas3-ui'
 import { computed, ref } from 'vue'
 import type { Component } from 'vue'
 import type { ProposalState } from './types'
@@ -45,6 +46,7 @@ function onRejectAll() {
     <button
       type="button"
       class="group-header"
+      :aria-expanded="expanded"
       @click="toggle"
     >
       <span
@@ -69,23 +71,25 @@ function onRejectAll() {
           class="chip pending"
         >{{ pending }} pending</span>
       </span>
-      <span
-        v-if="!allResolved"
-        class="batch-actions"
-        @click.stop
-      >
-        <button
-          type="button"
-          class="accept-all"
-          @click="onAcceptAll"
-        >Accept all</button>
-        <button
-          type="button"
-          class="reject-all"
-          @click="onRejectAll"
-        >Reject all</button>
-      </span>
     </button>
+    <div
+      v-if="!allResolved"
+      class="batch-actions"
+    >
+      <AtlasButton
+        size="sm"
+        tone="success"
+        class="accept-all"
+        @click="onAcceptAll"
+      >Accept all</AtlasButton>
+      <AtlasButton
+        size="sm"
+        variant="secondary"
+        tone="neutral"
+        class="reject-all"
+        @click="onRejectAll"
+      >Reject all</AtlasButton>
+    </div>
     <div
       v-show="expanded"
       class="group-body"
@@ -145,15 +149,7 @@ function onRejectAll() {
 .chip.ok { background: #dcfce7; color: #166534; }
 .chip.rej { background: #fee2e2; color: #991b1b; }
 .chip.pending { background: #e0e7ff; color: #3730a3; }
-.batch-actions { display: flex; gap: 4px; margin-left: 8px; }
-.batch-actions button {
-  padding: 3px 8px;
-  border-radius: 6px;
-  border: 1px solid transparent;
-  font-size: 0.6875rem;
-  cursor: pointer;
-}
-.batch-actions .accept-all { background: #16a34a; color: white; }
-.batch-actions .reject-all { background: white; color: #6b7280; border-color: #d1d5db; }
+.batch-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; }
+.batch-actions > .v-btn { text-transform: none; letter-spacing: normal; }
 .group-body { padding: 4px 10px 8px; }
 </style>

@@ -24,10 +24,12 @@ it('keeps free responses distinct from suggested answers and locks the answered 
     allowCustom: true,
     options: [{ id: 'a', label: 'Adults', description: '18+' }],
   }
-  const w = mount(Ask, { props: { ask } })
+  const w = mount(Ask, { global: ui(), props: { ask } })
   await w.get('.option').trigger('click')
   expect(w.emitted('answer')).toEqual([['q', { id: 'a', label: 'Adults' }]])
   await w.get('.custom-toggle').trigger('click')
+  expect(w.get('input').attributes('aria-label')).toBe(ask.question)
+  expect(w.get('.custom-send').attributes('disabled')).toBeDefined()
   await w.get('input').setValue(' ')
   await w.get('input').trigger('keydown.enter')
   expect(w.emitted('answer')).toHaveLength(1)
@@ -39,6 +41,16 @@ it('keeps free responses distinct from suggested answers and locks the answered 
   expect(w.find('button').exists()).toBe(false)
 })
 
+it('submits a custom answer once on Enter', async () => {
+  const ask = { id: 'q', question: 'Age?', status: 'pending', options: [], allowCustom: true }
+  const w = mount(Ask, { global: ui(), props: { ask } })
+  await w.get('.custom-toggle').trigger('click')
+  await w.get('input').setValue('  Adults  ')
+  await w.get('input').trigger('keydown.enter')
+  expect(w.emitted('answer')).toEqual([['q', { label: 'Adults' }]])
+  expect(w.find('input').exists()).toBe(false)
+})
+
 it('distinguishes item and group IDs, and retires batch actions once resolved', async () => {
   const items = ['a', 'b'].map((id) => ({
     id,
@@ -46,13 +58,17 @@ it('distinguishes item and group IDs, and retires batch actions once resolved', 
     status: 'pending',
     toolName: 'save_cohort',
   }))
-  const w = mount(Group, { props: { groupId: 'turn', items, cardComponentFor: () => Save } })
+  const w = mount(Group, { global: ui(), props: { groupId: 'turn', items, cardComponentFor: () => Save } })
   expect(w.text()).toContain('2 pending')
+  expect(w.find('button button').exists()).toBe(false)
+  expect(w.get('.accept').attributes('type')).toBe('button')
+  expect(w.get('.reject').attributes('type')).toBe('button')
   await w.get('.group-header').trigger('click')
   expect(w.get('.group-body').isVisible()).toBe(false)
   await w.get('.group-header').trigger('click')
   await w.get('.accept-all').trigger('click')
   await w.get('.reject-all').trigger('click')
+  expect(w.get('.group-header').attributes('aria-expanded')).toBe('true')
   expect(w.emitted('acceptAll')).toEqual([['turn']])
   expect(w.emitted('rejectAll')).toEqual([['turn']])
   await w.get('.accept').trigger('click')

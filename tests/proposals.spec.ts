@@ -1,6 +1,7 @@
-import { afterEach, expect, it } from 'vitest'
-import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { expect, it } from 'vitest'
+import { mount } from '@vue/test-utils'
 import type { Component } from 'vue'
+import { ui } from './ui'
 import Criterion from '../src/CriterionProposalCard.vue'
 import Setting from '../src/CohortSettingProposalCard.vue'
 import Exit from '../src/ExitCriterionProposalCard.vue'
@@ -18,7 +19,6 @@ import Rate from '../src/IncidenceRateProposalCard.vue'
 import Update from '../src/UpdateProposalCard.vue'
 import Generate from '../src/GenerateAnalysisProposalCard.vue'
 
-enableAutoUnmount(afterEach)
 const items = ['A', 'B', 'C', 'D'].map((conceptName, conceptId) => ({
   conceptName,
   conceptId,
@@ -153,7 +153,7 @@ const cases: [string, Component, object, string][] = [
 
 function card(component: Component, args: object, toolName = 'unknown') {
   const proposal = { id: 'p7', status: 'pending', args, toolName }
-  return mount(component, { props: { proposal } })
+  return mount(component, { global: ui(), props: { proposal } })
 }
 
 it.each(cases)(
@@ -182,10 +182,23 @@ it('shows the complete JSON behind an exposure exit and surfaces a host refusal'
   expect(w.text()).toContain('gaps ≤ 2 days')
   expect(w.text()).toContain('age 40–60')
   expect(w.find('pre').exists()).toBe(false)
+  expect(w.get('.json-toggle').attributes('aria-expanded')).toBe('false')
   await w.get('.json-toggle').trigger('click')
+  expect(w.get('.json-toggle').attributes('aria-expanded')).toBe('true')
   expect(JSON.parse(w.get('pre').text())).toEqual(raw)
   await w.setProps({ proposal: { args, status: 'accepted', applyError: 'stale revision' } })
   expect(w.text()).toContain('stale revision')
+})
+
+it('preserves action labels for different kinds of approval', () => {
+  for (const [component, label] of [
+    [Save, 'Save'], [Generate, 'Generate'], [Update, 'Apply'],
+    [Standalone, 'Create & open'], [WindowCard, 'Accept'],
+  ] as const) {
+    const w = card(component, {})
+    expect(w.get('.accept').text()).toBe(label)
+    expect(w.get('.reject').text()).toBe('Reject')
+  }
 })
 
 it('never reports a failed save as persisted', async () => {
@@ -200,6 +213,7 @@ it('keeps dismissed cards distinct from explicit rejections', () => {
   expect(components.size).toBe(16)
   for (const component of components) {
     const w = mount(component, {
+      global: ui(),
       props: { proposal: { args: {}, toolName: 'unknown', status: 'dismissed' } },
     })
     expect(w.text()).toContain('Dismissed')
@@ -242,6 +256,7 @@ it('shows a host refusal on every proposal card', () => {
   expect(components.size).toBe(16)
   for (const component of components) {
     const w = mount(component, {
+      global: ui(),
       props: { proposal: { args: {}, toolName: 'unknown', status: 'accepted', applyError: 'Refused' } },
     })
     expect(w.text()).toContain('Refused')

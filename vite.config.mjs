@@ -29,7 +29,7 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
-    server: { deps: { inline: ['vuetify'] } },
+    server: { deps: { inline: ['vuetify', 'atlas3-ui'] } },
     globals: false,
     coverage: {
       provider: 'v8',

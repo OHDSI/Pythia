@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { AtlasButton } from 'atlas3-ui'
 import { useTurn } from './use-turn'
 import { computed, onMounted, onBeforeUnmount, ref, watch, nextTick } from 'vue'
 import { marked } from 'marked'
@@ -1254,13 +1255,14 @@ onMounted(async () => {
           {{ t('cohortAgent.continuePrompt', 'The agent paused after reaching its per-turn step budget. Continue to let it keep working on your request.') }}
         </div>
         <div class="actions">
-          <button
-            type="button"
+          <AtlasButton
+            size="sm"
+            tone="warning"
             class="continue-btn"
             @click="onContinue"
           >
             {{ t('cohortAgent.continueButton', 'Continue') }}
-          </button>
+          </AtlasButton>
         </div>
       </div>
 
@@ -1654,15 +1656,5 @@ onMounted(async () => {
   margin-bottom: 6px;
 }
 .continue-card .actions { display: flex; justify-content: flex-end; }
-.continue-card .continue-btn {
-  padding: 4px 12px;
-  border-radius: 6px;
-  border: 1px solid transparent;
-  background: #d97706;
-  color: white;
-  font-size: 0.75rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.continue-card .continue-btn:hover { background: #b45309; }
+.continue-btn { text-transform: none; }
 </style>
