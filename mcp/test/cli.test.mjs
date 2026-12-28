@@ -34,7 +34,7 @@ test("SDK subprocess asks and follows up through a restricted endpoint", async (
     }),
   );
   t.after(() => client.close());
-  assert.equal((await client.listTools()).tools.length, 4);
+  assert.equal((await client.listTools()).tools.length, 5);
   const ask = {
     name: "pythia_ask",
     arguments: { message: "compare", requestId: "1" },
@@ -52,4 +52,9 @@ test("SDK subprocess asks and follows up through a restricted endpoint", async (
     },
   });
   assert.equal(next.structuredContent.answer, "αβ");
+  const closed = await client.callTool({
+    name: "pythia_close",
+    arguments: { conversationId: result.structuredContent.conversationId },
+  });
+  assert.equal(closed.structuredContent.status, "closed");
 });

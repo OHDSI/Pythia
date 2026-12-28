@@ -5,7 +5,7 @@ import { server } from "./server.mjs";
 
 // The authorization server handles client registration, interactive login,
 // PKCE and RFC 8693 exchange. The WebAPI bearer never leaves this process.
-export function hosted(config, { request = fetch, keys } = {}) {
+export function hosted(config, { request = fetch, keys, observe } = {}) {
   const {
     resource,
     issuer,
@@ -34,6 +34,9 @@ export function hosted(config, { request = fetch, keys } = {}) {
   const metadata = "/.well-known/oauth-protected-resource" + endpoint.pathname;
   const keyset = keys || createRemoteJWKSet(new URL(jwks));
   const users = new Map();
+  const budget = { active: 0, limit: config.maxActiveTurns ?? 32 };
+  if (!Number.isSafeInteger(budget.limit) || budget.limit < 1)
+    throw Error("Invalid maxActiveTurns");
   const unauthorized = () =>
     new Response(null, {
       status: 401,
@@ -92,7 +95,7 @@ export function hosted(config, { request = fetch, keys } = {}) {
     if (!users.has(id) && users.size >= 128)
       return new Response(null, { status: 429 });
     const user = users.get(id) || {
-      state: new Conversations(),
+      state: new Conversations({ budget, observe }),
       count: 0,
       reset: now + 60000,
     };

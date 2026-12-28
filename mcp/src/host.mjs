@@ -4,7 +4,12 @@ import { pipeline } from "node:stream/promises";
 import { readFileSync } from "node:fs";
 import { hosted } from "./http.mjs";
 const cfg = JSON.parse(readFileSync(process.env.PYTHIA_HTTP_CONFIG, "utf8"));
-const handle = hosted(cfg);
+const handle = hosted(cfg, {
+  observe:
+    cfg.turnMetrics === true
+      ? (event) => console.error(JSON.stringify(event))
+      : undefined,
+});
 createServer({ requestTimeout: 20000 }, async (req, res) => {
   try {
     const url = new URL(req.url, cfg.resource);
