@@ -57,7 +57,23 @@ export function pack(config, output, root = process.cwd()) {
       rmSync(stage, { recursive: true, force: true })
     }
   }
-  return inspect(config, output)
+  const archives = inspect(config, output)
+  const consumer = mkdtempSync(join(tmpdir(), 'pythia-consumer-'))
+  try {
+    manifest(consumer, { private: true })
+    run('npm', ['install', '--offline', '--no-audit', '--no-fund', '--ignore-scripts',
+      ...archives.map(a => resolve(a.path))], consumer)
+    for (const { name, nested, required } of packages) {
+      const dir = join(consumer, 'node_modules', name)
+      if (JSON.parse(readFileSync(join(dir, 'package.json'))).version !== config.version)
+        throw Error('Unexpected installed version of ' + name)
+      for (const file of required)
+        if (!existsSync(join(dir, nested ? 'plugin' : '.', file))) throw Error('Missing installed ' + file)
+    }
+  } finally {
+    rmSync(consumer, { recursive: true, force: true })
+  }
+  return archives
 }
 
 export function inspect({ version }, output) {
@@ -87,13 +103,18 @@ export function inspect({ version }, output) {
 }
 
 // A missing version alone does not mean the unscoped name is available.
-export async function lookup(name, publisher, request = fetch) {
+export async function lookup(name, publisher, request = fetch, config, published = false) {
   const response = await request(registry + '/' + name, { redirect: 'error', cache: 'no-store' })
   if (response.status === 404) return {}
   if (!response.ok) throw Error('Cannot read ' + name + ' metadata (HTTP ' + response.status + ')')
   const pkg = await response.json()
   if (pkg.name !== name || !pkg.maintainers?.some(m => m.name === publisher))
     throw Error('Publishing account is not a maintainer of ' + name)
+  if (config) {
+    const current = pkg['dist-tags']?.[config.channel]
+    if (current && newer(current, config.version)) throw Error('Refusing rollback of ' + name + ' ' + config.channel)
+    if (published && current !== config.version) throw Error('Unexpected channel for ' + name)
+  }
   return pkg.versions
 }
 
@@ -106,6 +127,32 @@ export async function pending(archives, version, readVersions) {
       throw Error('Cannot verify matching published bytes for ' + pkg.name)
   }
   return todo
+}
+
+function newer(a, b) {
+  function parts(version) {
+    release('v' + version)
+    const [major, minor, patch, phase, build] = version.split(/[.-]/)
+    return [major, minor, patch, ['alpha', 'beta', 'rc', undefined].indexOf(phase), build ?? 0].map(BigInt)
+  }
+  const left = parts(a)
+  const right = parts(b)
+  const i = left.findIndex((n, i) => n !== right[i])
+  return i >= 0 && left[i] > right[i]
+}
+
+export async function verifyPublished(archives, config, publisher, request = fetch, delay = 3000) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const missing = await pending(archives, config.version,
+        name => lookup(name, publisher, request, config, true))
+      if (missing.length) throw Error('Missing published ' + missing[0].name)
+      return
+    } catch (error) {
+      if (attempt === 6) throw error
+      await new Promise(resolve => setTimeout(resolve, delay))
+    }
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
@@ -125,10 +172,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     if (readFileSync(join(output, 'SHA256SUMS'), 'utf8') !== checksums) throw Error('Checksum mismatch')
     const publisher = run('npm', ['whoami', '--registry', registry]).trim()
     if (!publisher) throw Error('Cannot identify npm publisher')
-    for (const pkg of await pending(archives, config.version, name => lookup(name, publisher))) {
+    for (const pkg of await pending(archives, config.version, name => lookup(name, publisher, fetch, config))) {
       console.log('Publishing', pkg.name, config.version, config.channel)
       execFileSync('npm', ['publish', resolve(pkg.path), '--ignore-scripts', '--registry', registry,
         '--access', 'public', '--tag', config.channel], { stdio: 'inherit' })
     }
+    await verifyPublished(archives, config, publisher)
   } else throw Error('Expected config, pack or publish')
 }
