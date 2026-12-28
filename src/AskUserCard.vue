@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { AtlasButton, AtlasTextField } from 'atlas3-ui'
 import { ref } from 'vue'
 import type { AskOption, AskState } from './types'
 
@@ -61,32 +62,36 @@ function toggleCustom() {
         v-if="ask.allowCustom"
         class="custom-row"
       >
-        <button
-          type="button"
+        <AtlasButton
+          size="sm"
+          variant="ghost"
+          tone="primary"
+          :aria-expanded="showCustom"
           class="custom-toggle"
           @click="toggleCustom"
         >
           {{ showCustom ? 'Cancel' : 'Other…' }}
-        </button>
+        </AtlasButton>
         <div
           v-if="showCustom"
           class="custom-input"
         >
-          <input
+          <AtlasTextField
             v-model="customText"
-            type="text"
+            hide-details
             :aria-label="ask.question || 'Custom answer'"
-            placeholder="Type your answer…"
+            variant="outlined"
+            placeholder="Answer…"
             @keydown.enter.prevent="submitCustom"
-          >
-          <button
-            type="button"
+          />
+          <AtlasButton
+            size="sm"
             class="custom-send"
             :disabled="!customText.trim()"
             @click="submitCustom"
           >
             Send
-          </button>
+          </AtlasButton>
         </div>
       </div>
     </div>
@@ -145,33 +150,9 @@ function toggleCustom() {
 .opt-label { font-weight: 600; color: #1f2937; font-size: 0.8125rem; }
 .opt-desc { font-size: 0.6875rem; color: #6b7280; margin-top: 2px; }
 .custom-row { margin-top: 4px; display: flex; flex-direction: column; gap: 4px; }
-.custom-toggle {
-  align-self: flex-start;
-  background: transparent;
-  border: 0;
-  color: #4f46e5;
-  font-size: 0.75rem;
-  cursor: pointer;
-  padding: 2px 0;
-  text-decoration: underline;
-}
-.custom-input { display: flex; gap: 4px; }
-.custom-input input {
-  flex: 1 1 auto;
-  padding: 4px 8px;
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
-  font-size: 0.8125rem;
-}
-.custom-send {
-  padding: 4px 10px;
-  border-radius: 6px;
-  border: 1px solid transparent;
-  background: #4f46e5;
-  color: white;
-  font-size: 0.75rem;
-  cursor: pointer;
-}
-.custom-send:disabled { opacity: 0.5; cursor: not-allowed; }
+.custom-toggle { align-self: flex-start; }
+.custom-row .v-btn { text-transform: none; letter-spacing: normal; }
+.custom-input { display: flex; align-items: center; gap: 4px; }
+.custom-input .v-input { min-width: 0; }
 .status-line { margin-top: 4px; font-size: 0.75rem; color: #4338ca; }
 </style>

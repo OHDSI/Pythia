@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { AtlasButton } from 'atlas3-ui'
+import ProposalActions from './ProposalActions.vue'
 import ProposalProgress from './ProposalProgress.vue'
 // Show the CIRCE definition alongside the agent's summary before replacing the cohort.
 import { computed, ref } from 'vue'
@@ -109,37 +111,27 @@ const json = computed(() => JSON.stringify(expression.value, null, 2))
       <dt>Exit</dt>
       <dd>{{ exit }}</dd>
     </dl>
-    <button
+    <AtlasButton
       v-if="expression"
-      type="button"
+      size="sm"
+      variant="ghost"
+      tone="primary"
+      :aria-expanded="showJson"
       class="json-toggle"
       @click="showJson = !showJson"
     >
       {{ showJson ? 'Hide' : 'Show' }} JSON
-    </button>
+    </AtlasButton>
     <pre
       v-if="showJson"
       class="json"
     >{{ json }}</pre>
-    <div
+    <ProposalActions
       v-if="proposal.status === 'pending'"
-      class="actions"
-    >
-      <button
-        type="button"
-        class="accept"
-        @click="$emit('accept', proposal.id)"
-      >
-        Accept
-      </button>
-      <button
-        type="button"
-        class="reject"
-        @click="$emit('reject', proposal.id)"
-      >
-        Reject
-      </button>
-    </div>
+      accept-label="Accept"
+      @accept="$emit('accept', proposal.id)"
+      @reject="$emit('reject', proposal.id)"
+    />
     <ProposalProgress
       v-else-if="proposal.status === 'applying' || proposal.applyError"
       :error="proposal.applyError"
@@ -170,12 +162,8 @@ const json = computed(() => JSON.stringify(expression.value, null, 2))
 .outline { display: grid; grid-template-columns: max-content 1fr; gap: 2px 8px; margin: 0; }
 .outline dt { color: #6b7280; font-size: 0.75rem; }
 .outline dd { margin: 0; color: #1f2937; overflow-wrap: anywhere; }
-.json-toggle { margin-top: 6px; background: none; border: none; padding: 0; color: #2563eb; font-size: 0.75rem; cursor: pointer; }
+.json-toggle { margin-top: 6px; text-transform: none; }
 .json { max-height: 240px; overflow: auto; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; padding: 6px; font-size: 0.6875rem; white-space: pre; }
-.actions { display: flex; gap: 6px; margin-top: 8px; }
-.actions button { flex: 1; padding: 4px 8px; border-radius: 6px; border: 1px solid transparent; font-size: 0.75rem; cursor: pointer; }
-.actions .accept { background: #16a34a; color: white; }
-.actions .reject { background: white; color: #6b7280; border-color: #d1d5db; }
 .status-line { margin-top: 6px; font-size: 0.75rem; color: #16a34a; }
 .status-line.muted { color: #9ca3af; }
 .status-line.failed { color: #b91c1c; }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProposalActions from './ProposalActions.vue'
 import ProposalProgress from './ProposalProgress.vue'
 import { computed } from 'vue'
 import type { ProposalState } from './types'
@@ -42,25 +43,12 @@ function summary(refs: Array<{ name?: string }>): string {
       <dt>Features</dt>
       <dd>{{ summary(fas) || '—' }}</dd>
     </dl>
-    <div
+    <ProposalActions
       v-if="proposal.status === 'pending'"
-      class="actions"
-    >
-      <button
-        type="button"
-        class="accept"
-        @click="$emit('accept', proposal.id)"
-      >
-        Create &amp; open
-      </button>
-      <button
-        type="button"
-        class="reject"
-        @click="$emit('reject', proposal.id)"
-      >
-        Reject
-      </button>
-    </div>
+      accept-label="Create &amp; open"
+      @accept="$emit('accept', proposal.id)"
+      @reject="$emit('reject', proposal.id)"
+    />
     <ProposalProgress
       v-else-if="proposal.status === 'applying' || proposal.applyError"
       :error="proposal.applyError"
@@ -92,10 +80,6 @@ function summary(refs: Array<{ name?: string }>): string {
 .meta { display: grid; grid-template-columns: max-content 1fr; gap: 2px 8px; margin: 4px 0 0; font-size: 0.6875rem; color: #4b5563; }
 .meta dt { color: #6b7280; }
 .meta dd { margin: 0; }
-.actions { display: flex; gap: 6px; margin-top: 8px; }
-.actions button { flex: 1; padding: 4px 8px; border-radius: 6px; border: 1px solid transparent; font-size: 0.75rem; cursor: pointer; }
-.actions .accept { background: #16a34a; color: white; }
-.actions .reject { background: white; color: #6b7280; border-color: #d1d5db; }
 .status-line { margin-top: 6px; font-size: 0.75rem; color: #16a34a; }
 .status-line.muted { color: #9ca3af; }
 </style>
